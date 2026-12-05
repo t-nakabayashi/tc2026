@@ -139,14 +139,15 @@ def test_blocked_without_a_feasible_side_keeps_waiting_without_reroute(monkeypat
     monkeypatch.setattr(core, '_check_stagnation_tick', lambda **_: True)
     core.update_hint_stat(True, 1., 1., True)
     output = core.tick()
-    assert output.state['status'] == 'RUNNING'
+    assert output.state['status'] == 'WAITING_OBSTACLE'
     assert core.route_active
     assert core.last_stagnation_reason == 'no_space'
     assert output.target_pose == waypoint.pose
     assert not core.avoid_active and not core.avoid_subgoals
     assert core.avoid_plan_sequence == 0
-    # 塞がったままなら次の滞留検知で再評価し、やはり待機を続ける。
-    assert core.tick().state['status'] == 'RUNNING'
+    # 候補不足も10秒の再試行待機に入り、毎周期の候補生成を繰り返さない。
+    assert core._obstacle_retry_pending
+    assert core.tick().state['status'] == 'WAITING_OBSTACLE'
     assert core.avoid_plan_sequence == 0
 
 

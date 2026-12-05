@@ -10,6 +10,7 @@ route_follower:
     start_immediately: false
     target_frame: "map"
     avoid_back_offset_m: 0.5
+    avoidance_progress_timeout_sec: 15.0
     avoid_rejoin_max_waypoints: 5
     avoid_rejoin_max_distance_m: 15.0
 

@@ -254,8 +254,9 @@ def test_retry_rechecks_changed_width_and_stop_boundary(monkeypatch):
     s.core._retry_obstacle('avoidance_failed')
     s.core.route.waypoints[0].line_stop = True
     s.core.route.waypoints[0].pose = Pose(1., 0.)
-    s.advance(20.2)
-    assert not s.core.avoid_active
+    s.advance(10.2)
+    assert s.core.avoid_active
+    assert all(pose.x <= .9+1e-9 for _,pose in s.core.avoid_subgoals)
 
 
 @pytest.mark.parametrize('flag', ['line_stop', 'signal_stop'])
@@ -481,7 +482,6 @@ def test_road_blocked_confirmation_takes_priority_over_local_restop_retry(monkey
     assert not s.core.avoid_active
     s.advance(.3)
     assert s.core.avoid_attempt_count == 2
-
 
 @pytest.mark.parametrize('left,right,sign', [(.1, .05, 1), (.05, .1, -1), (.1, .1, -1), (0., 0., -1)])
 def test_no_space_after_avoidance_repeats_observation_after_wait(monkeypatch, left, right, sign):

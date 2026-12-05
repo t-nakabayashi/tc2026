@@ -111,6 +111,41 @@ def test_blocked_precise_local_goal_remains_retriable(monkeypatch):
     assert not stack.navigator._recovery_motion
 
 
+def test_no_progress_stops_then_different_candidate_returns_to_route(monkeypatch):
+    stack = local_stack(monkeypatch)
+    stack.core.avoidance_progress_timeout_sec = 3.
+    first = (stack.core.avoid_selected_side, stack.core.avoid_selected_offset_m)
+    # 指令と車輪速度は出ているが自己位置が変化しない状態。
+    for _ in range(160):
+        frozen = stack.pose
+        stack.core.update_hint_stat(True, .16, .78, True)
+        command = stack.step(measured_speed=.06)
+        stack.pose = frozen
+        if stack.core._obstacle_retry_pending:
+            break
+    assert stack.core.last_stagnation_reason == 'avoidance_no_progress'
+    assert stack.core.status.name == 'WAITING_OBSTACLE'
+    assert command.linear.x == command.angular.z == 0.
+    assert not stack.states[-1].target_valid
+
+    # 停止確認と10秒待機を経て、別の横移動量の候補へ移る。
+    for _ in range(400):
+        advance(stack, blocked=True)
+        if stack.core.avoid_active:
+            break
+    assert stack.core.avoid_active
+    assert (stack.core.avoid_selected_side, stack.core.avoid_selected_offset_m) != first
+    stack.core.avoidance_progress_timeout_sec = 15.
+    for _ in range(1200):
+        advance(stack)
+        if stack.core.avoid_completed:
+            break
+    assert stack.core.avoid_completed and not stack.core.avoid_active
+    assert stack.core.status.name == 'RUNNING'
+    assert stack.states[-1].target_valid
+    assert not stack.navigator._target_guard.recovery_required
+
+
 def test_replacement_route_during_avoidance_drives_through_to_finish(monkeypatch):
     stack = local_stack(monkeypatch)
     advance(stack)

@@ -51,6 +51,7 @@ def start_avoidance(scene, mode, phase):
     core = scene.core
     if mode == 'recovery':
         # 回復開始の前提だけを用意し、経路採用・実行は実APIを通す。
+        core.recovery_enabled = True
         core._recovery_failures = core.recovery_failure_threshold
         scene.step()
     request = core.take_advice_request()

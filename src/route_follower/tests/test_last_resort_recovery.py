@@ -536,8 +536,11 @@ def test_local_avoidance_preserves_unreleased_stop_boundary(monkeypatch):
     r=s.require_recovery();s.answer(r,[{'x':2,'y':2}])
     s.advance(2.1,pose=Pose(4,1));c.update_navigation_status('obstacle_stop');s.advance(.1)
     s.advance(10.1)
-    assert c._recovery_returning and c._recovery_rejoin==0
-    assert c._recovery_history[-1]['reason']=='recovery_local_no_space'
+    assert not c._recovery_returning and c._recovery_active
+    assert c.avoid_subgoals[0][0].startswith('recovery_local_')
+    local_goals=[pose for label,pose in c.avoid_subgoals if label.startswith('recovery_local_')]
+    assert len(local_goals)==2 and all(pose.x <= 4.9+1e-9 for pose in local_goals)
+    c._retry_obstacle('avoidance_failed')
     s.advance(.1,pose=Pose(5,0))
     assert c.status.name in ('WAITING_STOP','ALIGNING_STOP') and c.index==0
 

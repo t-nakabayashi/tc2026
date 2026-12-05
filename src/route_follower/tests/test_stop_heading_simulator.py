@@ -109,6 +109,9 @@ class SimulationStack:
             self.spin_until(lambda: self.seed_pub.get_subscription_count() == 1
                             and self.route_pub.get_subscription_count() == 2
                             and self.manual_pub.get_subscription_count() == 1, 5.0)
+            # 同じ隔離workerで直前に破棄したaction endpointのdiscovery反映を待つ。
+            self.spin_until(lambda: all(name.startswith(self.namespace + '/')
+                            for name, _ in self.peer.get_topic_names_and_types()), 5.0)
             topics = [name for name, _ in self.peer.get_topic_names_and_types()]
             assert all(name.startswith(self.namespace + '/') for name in topics), topics
         except BaseException:
@@ -212,6 +215,8 @@ class SimulationStack:
             if node:
                 if self.executor:
                     self.executor.remove_node(node)
+                if node is self.follower:
+                    node.advice_client.destroy()
                 node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()

@@ -120,6 +120,7 @@ class RouteFollowerNode(Node):
         self.declare_parameter("start_immediately", True)
         self.declare_parameter("target_frame", "map")
         self.declare_parameter("avoid_back_offset_m", 0.5)
+        self.declare_parameter("avoidance_progress_timeout_sec", 15.0, ParameterDescriptor(read_only=True))
         self.declare_parameter("avoid_rejoin_max_waypoints", 5, ParameterDescriptor(read_only=True))
         self.declare_parameter("avoid_rejoin_max_distance_m", 15.0, ParameterDescriptor(read_only=True))
         self.declare_parameter("road_blocked_confirmation_sec", 5.0)
@@ -180,6 +181,8 @@ class RouteFollowerNode(Node):
         self.core.republish_target_hz = 1.0 / resend_interval
         self.core.start_immediately = self.start_immediately
         self.core.avoid_back_offset_m = avoid_back_offset
+        self.core.avoidance_progress_timeout_sec = float(
+            self.get_parameter("avoidance_progress_timeout_sec").value)
         self.core.validate_avoidance_parameters()
         self.core.avoid_rejoin_max_waypoints = self.get_parameter("avoid_rejoin_max_waypoints").value
         self.core.avoid_rejoin_max_distance_m = self.get_parameter("avoid_rejoin_max_distance_m").value

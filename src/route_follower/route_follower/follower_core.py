@@ -180,6 +180,7 @@ class FollowerCore(RecoveryBehavior):
         self.avoid_max_offset_m = 5.0
         self.avoid_forward_clearance_m = 2.0
         self.avoid_back_offset_m = 0.5
+        self.avoidance_progress_timeout_sec = 15.0
         self.avoid_rejoin_max_waypoints = 5
         self.avoid_rejoin_max_distance_m = 15.0
 
@@ -237,11 +238,15 @@ class FollowerCore(RecoveryBehavior):
         self.avoid_completed = False
         self.avoid_attempt_count = 0
         self._avoid_subgoal_motion_sequence = 0
+        self._avoid_candidate_history = deque(maxlen=32)
+        self._avoid_candidate_context = None
+        self._avoid_progress_goal = None
+        self._avoid_progress_best_distance = math.inf
+        self._avoid_progress_since = 0.0
         self.last_applied_offset_m: float = 0.0
 
         # 出力キャッシュ（/active_target保険再送等に使いたい場合）
         self.last_target: Optional[Pose] = None
-        self.avoidance_progress_timeout_sec = 15.0
         self._side_observation_deadline = 0.0
         self._stop_alignment_target: Optional[Pose] = None
 
@@ -324,9 +329,6 @@ class FollowerCore(RecoveryBehavior):
         self._hint_front_clearance_latest = float('inf')
         self._hint_received_time: Optional[float] = None
         self.advice_hint_timeout_sec = 1.0
-        self._avoid_progress_goal = None
-        self._avoid_progress_best_distance = math.inf
-        self._avoid_progress_since = 0.0
         self._task_a_grid_source = None
         self._task_a_grid = None
         self._task_a_episode = None
@@ -591,6 +593,9 @@ class FollowerCore(RecoveryBehavior):
         self.avoid_completed = False
         self.avoid_subgoals.clear()
         self.avoid_attempt_count = 0
+        self._avoid_candidate_history.clear()
+        self._avoid_candidate_context = None
+        self._avoid_progress_goal = None
         self.last_applied_offset_m = 0.0
         self._discard_advice()
         self._advice_stop_since = None
@@ -1523,7 +1528,7 @@ class FollowerCore(RecoveryBehavior):
         self.stagnation_hold_start = None
         self._obstacle_retry_pending = True
         self.last_stagnation_reason = reason
-        self.log(f"[FollowerCore] {reason} -> stop and retry without attempt limit")
+        self.log(f"[FollowerCore] {reason} -> stop and reassess")
         return FollowerOutput(self.last_target, self._make_state_dict())
 
     def _tick_obstacle_retry(self, blocked: bool, enough: bool) -> Optional[FollowerOutput]:
@@ -1598,7 +1603,7 @@ class FollowerCore(RecoveryBehavior):
         self.obstacle_wait_until = (self._obstacle_retry_since + self.avoidance_retry_wait_sec
                                     if self._obstacle_retry_since is not None else None)
         self.stagnation_hold_start = None
-        self.last_stagnation_reason = "no_space"
+        self.last_stagnation_reason = 'no_space'
         self._note_no_space()
         self._observe_open_side(self.route.waypoints[self.index])
         return FollowerOutput(self.last_target, self._make_state_dict())
@@ -1702,8 +1707,9 @@ class FollowerCore(RecoveryBehavior):
 
         Hint は障害物を車幅帯の外へ出すのに必要な横移動量である。実行する横移動量は
         必要量と最小オフセットの大きい方とし、WP幅・実測空き幅・大域上限の最小値に
-        収まる側を優先する。どちらの側も収まらない場合に限り、上限まで切り詰めた回避を
-        不足量の小さい側で試みる。再計画の成立に依存せず、現在の許容幅内で回避を試みる。
+        収まる側を優先する。各側の必要量・上限との中間・上限を調べ、必要量が上限を
+        超える側も上限までの候補として調べる。同じWPでは直近の選択回数が少ない候補を
+        優先し、現在の許容幅内で継続して回避を試みる。
         """
         if self._signal_queue_following or math.isfinite(self._signal_queue_stop_ahead_distance()):
             self.log('[FollowerCore] Signal queue approach: keep lane and wait for front clearance')
@@ -1733,22 +1739,38 @@ class FollowerCore(RecoveryBehavior):
         range_R = side_range(med_r, right_max)
 
         options: List[Tuple[str, float]] = []
-        if range_L is not None:
-            options.append(("L", range_L[0]))
-        if range_R is not None:
-            options.append(("R", range_R[0]))
+        for side, interval in (("L", range_L), ("R", range_R)):
+            if interval is not None:
+                lower, upper = interval
+                options.extend((side, value) for value in (lower, (lower + upper) / 2., upper))
 
-        # 最小オフセット優先（同値なら左優先）。助言も同じ停止境界を検査する。
+        # 初回は必要量の小さい候補を優先する。切詰め候補は不足量順に並べる。
         options.sort(key=lambda x: (x[1], 0 if x[0] == "L" else 1))
-        fallback = None
-        if not options:
-            fallback = self._truncated_avoidance_option(
-                med_l, left_max, med_r, right_max, minimum, maximum)
-            if fallback is not None:
-                options.append(fallback)
+        truncated = []
+        for side, need, limit, interval in (("L", med_l, left_max, range_L),
+                                             ("R", med_r, right_max, range_R)):
+            upper = min(limit, maximum)
+            if (interval is None and math.isfinite(need) and need > 0.
+                    and math.isfinite(upper) and minimum <= upper and upper > 0.):
+                truncated.append((need - upper, side, upper))
+        fallback_options = [(side, offset) for _, side, offset in sorted(truncated)]
+        options.extend(fallback_options)
         side_offset = self._offset_from_advice(advice, range_L, range_R)
         if side_offset is not None:
             options = [side_offset] + [option for option in options if option != side_offset]
+
+        context = (self.route_version, self.index)
+        if self._avoid_candidate_context != context:
+            self._avoid_candidate_history.clear()
+            self._avoid_candidate_context = context
+        # 幅の小さな計測変動で同じ候補が未試行扱いにならないよう25cm単位で識別する。
+        def candidate_key(option):
+            return option[0], int(math.floor(option[1] / .25 + .5))
+        unique = {}
+        for option in options:
+            unique.setdefault(candidate_key(option), option)
+        options = sorted(unique.values(),
+                         key=lambda option: self._avoid_candidate_history.count(candidate_key(option)))
 
         chosen = None
         for side, offset in options:
@@ -1757,6 +1779,11 @@ class FollowerCore(RecoveryBehavior):
             if not all(math.isfinite(value) for pose in (p1, p2)
                        for value in (pose.x, pose.y, pose.yaw)):
                 continue
+            clipped = self._fit_avoidance_before_pending_stop(wp, cur_pose, (p1, p2))
+            if clipped is None:
+                self.log('[FollowerCore] No avoidance segment before the unreleased STOP waypoint')
+                continue
+            p1, p2 = clipped
             if self._avoidance_crosses_pending_stop(wp, cur_pose, (p1, p2)):
                 self.log('[FollowerCore] Reject avoidance crossing an unreleased STOP waypoint')
                 continue
@@ -1768,8 +1795,8 @@ class FollowerCore(RecoveryBehavior):
         if (side, offset) == side_offset:
             self.log(f"[FollowerCore] Use AI advice for avoidance: side={side} "
                      f"offset={offset:.2f}m id={advice.request_id}")
-        elif (side, offset) == fallback:
-            self.log(f"[FollowerCore] Required shift exceeds both limits; "
+        elif (side, offset) in fallback_options:
+            self.log(f"[FollowerCore] Required shift exceeds side limit; "
                      f"try truncated avoidance side={side} offset={offset:.2f}m")
 
         # 登録して開始
@@ -1780,6 +1807,7 @@ class FollowerCore(RecoveryBehavior):
         self.avoid_subgoals.append((f"avoid_shift_{side}", p1))
         self.avoid_subgoals.append((f"avoid_forward_{side}", p2))
         self.avoid_active = True
+        self._avoid_candidate_history.append(candidate_key((side, offset)))
         self._avoid_progress_goal = None
         if wp.task_a_edge:
             if episode is None or episode.edge != wp.task_a_edge:
@@ -1833,57 +1861,74 @@ class FollowerCore(RecoveryBehavior):
         reach = sum(self._euclid_xy(a, b) for a, b in zip(points, points[1:]))
         if math.isfinite(self._signal_queue_stop_ahead_distance(extra_approach_m=reach)):
             return True
+        try:
+            boundary = self._pending_stop_boundary(wp, origin, reach)
+        except ValueError:
+            return True
+        if boundary is None:
+            return False
+        stop, nx, ny = boundary
+        return any((point.x - stop.x) * nx + (point.y - stop.y) * ny > 1e-9
+                   for point in points)
+
+    def _fit_avoidance_before_pending_stop(self, wp: Waypoint, origin: Pose,
+                                           subgoals: Tuple[Pose, Pose]) -> Optional[Tuple[Pose, Pose]]:
+        """前進区間の終点を停止境界の10cm手前へ縮め、横移動点の越境は許さない。"""
+        p1, p2 = subgoals
+        reach = self._euclid_xy(origin, p1) + self._euclid_xy(p1, p2)
+        try:
+            boundary = self._pending_stop_boundary(wp, origin, reach)
+        except ValueError:
+            return None
+        if boundary is None:
+            return subgoals
+        stop, nx, ny = boundary
+        def signed(point: Pose) -> float:
+            return (point.x - stop.x) * nx + (point.y - stop.y) * ny
+        limit = -0.10
+        if signed(origin) > 1e-9 or signed(p1) > limit + 1e-9:
+            return None
+        if signed(p2) <= limit:
+            return subgoals
+        along = signed(p2) - signed(p1)
+        if along <= 1e-9:
+            return None
+        ratio = (limit - signed(p1)) / along
+        endpoint = Pose(p1.x + ratio * (p2.x - p1.x),
+                        p1.y + ratio * (p2.y - p1.y), p2.yaw)
+        # 前進点が横移動点の到達半径内に重なる候補は実行しない。
+        if self._euclid_xy(p1, endpoint) <= 0.25:
+            return None
+        self.log('[FollowerCore] Shorten avoidance forward goal to 0.10m before STOP boundary')
+        return p1, endpoint
+
+    def _pending_stop_boundary(self, wp: Waypoint, origin: Pose,
+                               reach: float) -> Optional[Tuple[Pose, float, float]]:
+        """近傍の最初の停止点と進入方向を返す。不正な経路幾何は使わない。"""
         route = self.route.waypoints if self.route else [wp]
         start_index = self.index if self.route else 0
         stop_index = next((i for i in range(start_index, len(route))
                            if route[i].line_stop or route[i].signal_stop), None)
         if stop_index is None:
-            return False
+            return None
         stop = route[stop_index].pose
         if not all(math.isfinite(v) for v in (stop.x, stop.y, stop.yaw)):
-            return True
+            raise ValueError('Invalid STOP pose')
         if self._euclid_xy(origin, stop) > reach + self.arrival_threshold:
-            return False
+            return None
         incoming = None
         for previous in reversed(route[:stop_index]):
             dx, dy = stop.x - previous.pose.x, stop.y - previous.pose.y
             length = math.hypot(dx, dy)
             if not math.isfinite(length):
-                return True
+                raise ValueError('Invalid STOP incoming segment')
             if length > 1e-6:
                 incoming = (dx / length, dy / length)
                 break
         if incoming is None:
             incoming = (math.cos(stop.yaw), math.sin(stop.yaw))
         nx, ny = incoming
-        return any((point.x - stop.x) * nx + (point.y - stop.y) * ny > 1e-9
-                   for point in points)
-
-    @staticmethod
-    def _truncated_avoidance_option(med_l: float, left_max: float, med_r: float,
-                                    right_max: float, minimum: float,
-                                    maximum: float) -> Optional[Tuple[str, float]]:
-        """必要量が両側の上限を超える場合の、上限まで切り詰めた回避を選ぶ.
-
-        上限が最小オフセット以上の側だけを候補にし、必要量に対する不足の小さい側を
-        選ぶ（同値なら左）。横移動量はその側の上限とする。
-
-        Returns:
-            Optional[Tuple[str, float]]: (方向, オフセット[m]). 候補が無い場合 None.
-        """
-        candidates: List[Tuple[float, int, str, float]] = []
-        for order, (side, need, side_limit) in enumerate(
-                (("L", med_l, left_max), ("R", med_r, right_max))):
-            if not all(math.isfinite(value) and value > 0.0 for value in (need, side_limit)):
-                continue
-            upper = min(side_limit, maximum)
-            if upper < minimum:
-                continue
-            candidates.append((need - upper, order, side, upper))
-        if not candidates:
-            return None
-        _, _, side, offset = min(candidates)
-        return side, offset
+        return stop, nx, ny
 
     def _offset_from_advice(self, advice: Optional[AdviceDecision],
                             range_left: Optional[Tuple[float, float]],
@@ -1935,7 +1980,7 @@ class FollowerCore(RecoveryBehavior):
             "route_version": int(self.route_version),
             "active_waypoint_label": cur_label,
             "segment_length_m": float(segment_length),
-            "avoid_count": int(self.avoid_attempt_count),
+            "avoid_count": self.current_avoidance_attempts(),
             "avoid_plan_sequence": self.avoid_plan_sequence,
             "avoid_phase": ('active' if self.avoid_active else
                             'completed' if self.avoid_completed else 'cancelled'),
