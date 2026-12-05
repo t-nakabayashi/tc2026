@@ -12,7 +12,7 @@ def test_normal_targets_do_not_require_a_start_notification():
 
 
 @pytest.mark.parametrize('version,state', [
-    (100, 'RUNNING'), (102, 'RUNNING'), (101, 'IDLE'), (101, 'AVOIDING'),
+    (100, 'RUNNING'), (102, 'RUNNING'), (101, 'IDLE'), (100, 'AVOIDING'),
     (101, 'FINISHED'), (101, 'ERROR'),
 ])
 def test_only_start_capable_state_for_selected_version_can_release_target(version, state):
@@ -23,10 +23,11 @@ def test_only_start_capable_state_for_selected_version_can_release_target(versio
     assert gate.pending_version == 101
 
 
-def test_selected_start_already_at_stop_can_begin_alignment():
+@pytest.mark.parametrize('state', ['ALIGNING_STOP', 'AVOIDING'])
+def test_selected_start_can_begin_alignment_or_avoidance(state):
     gate = ResumeTargetGate()
     gate.hold(101, 10.0)
-    gate.update_follower(101, 'ALIGNING_STOP')
+    gate.update_follower(101, state)
     assert not gate.accept_target(9.99)
     assert gate.accept_target(10.0)
 

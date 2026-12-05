@@ -51,6 +51,28 @@ def test_prepared_route_clears_old_goal_until_new_version_is_started():
     assert node._resume_target_gate.pending_version is None
 
 
+def test_selected_start_accepts_avoidance_when_initial_running_notification_is_missing():
+    node, commands = harness()
+    route = Route(version=101, require_manual_start=True)
+    route.header.stamp.sec = 10
+    route.header.frame_id = 'map'
+    RobotNavigator.on_active_route(node, route)
+    assert node.current_goal is None and commands[-1] == Twist()
+    # 開始後のRUNNINGを受信する前に待機・回避へ移った場合を再現する。
+    message = state(node)
+    message.state = 'WAITING_OBSTACLE'
+    message.target_valid = False
+    RobotNavigator.on_resume_follower(node, message)
+    assert node.current_goal is None
+    node.now += .1
+    message = state(node)
+    message.state = 'AVOIDING'
+    RobotNavigator.on_resume_follower(node, message)
+    assert node._target_guard.valid
+    assert node.current_goal is not None
+    assert node._resume_target_gate.pending_version is None
+
+
 def test_new_normal_route_replaces_an_older_selected_start_hold():
     node, _ = harness()
     route = Route(version=101, require_manual_start=True)

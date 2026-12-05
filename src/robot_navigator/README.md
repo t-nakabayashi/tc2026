@@ -228,9 +228,10 @@ icart_bringupの共通実機profileは1秒を設定する。手動速度系に�
 目標破棄・PID初期化・ゼロ速度の発行を担当する。判定クラス自体は速度指令を出さない。
 
 `active_route.require_manual_start=true` を受信すると以前の目標を破棄し、速度ゼロを出力する。
-同じルート世代の `follower_state=RUNNING` または `ALIGNING_STOP` と、そのルート発行時刻以降の目標を受け取るまで
+同じルート世代の `follower_state=RUNNING` / `AVOIDING` / `ALIGNING_STOP` と、そのルート発行時刻以降の目標を受け取るまで
 目標を受理しない。開始待ちの間に以前の目標へ戻ることを防ぐ。待機中の状態通知は
 `waiting_input` とする。通常走行時の有効性は `TargetGuard` でも検査する。
+開始直後のRUNNING通知を受信せず回避へ移った場合も、AVOIDINGの有効な目標を受理する。
 別世代の通常ルートを受理した場合は、前の開始点に対する待機を解除し、新世代の目標を待つ。
 
 ルート発行時刻と等しい目標は受理する。待機解除後は通常の目標受理へ戻り、
