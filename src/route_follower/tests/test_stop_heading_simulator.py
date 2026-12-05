@@ -326,13 +326,14 @@ def test_real_ros_stop_heading_simulation(tmp_path):
     output = Path(os.environ.get('STOP_HEADING_SIM_OUTPUT', str(tmp_path)))
     output.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, ROS_DOMAIN_ID='187', ROS_LOCALHOST_ONLY='1',
-               ROS_AUTOMATIC_DISCOVERY_RANGE='LOCALHOST',
-               STOP_TEST_PARENT_NETNS=os.readlink('/proc/self/ns/net'),
-               STOP_TEST_PARENT_IPCNS=os.readlink('/proc/self/ns/ipc'))
-    result = subprocess.run(
-        ['unshare', '-Urni', 'sh', '-c',
-         'ip link set lo up && exec "$@"', 'stop-heading-worker',
-         sys.executable, str(Path(__file__).resolve()), '--worker', str(output)],
+               ROS_AUTOMATIC_DISCOVERY_RANGE='LOCALHOST')
+    worker = [sys.executable, str(Path(__file__).resolve()), '--worker', str(output)]
+    if not all(os.environ.get(key) for key in ('STOP_TEST_PARENT_NETNS', 'STOP_TEST_PARENT_IPCNS')):
+        env.update(STOP_TEST_PARENT_NETNS=os.readlink('/proc/self/ns/net'),
+                   STOP_TEST_PARENT_IPCNS=os.readlink('/proc/self/ns/ipc'))
+        worker = ['unshare', '-Urni', 'sh', '-c', 'ip link set lo up && exec "$@"',
+                  'isolated-worker', *worker]
+    result = subprocess.run(worker,
         cwd=WORKSPACE, env=env, capture_output=True, text=True, timeout=75.0)
     (output / 'heading_simulation_stdout.log').write_text(result.stdout)
     (output / 'heading_simulation_stderr.log').write_text(result.stderr)

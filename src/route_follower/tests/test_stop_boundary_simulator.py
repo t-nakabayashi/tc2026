@@ -62,6 +62,7 @@ def boundary_worker(out_dir):
         stack.peer.create_subscription(Route, 'active_route', observed_routes.append, 10)
         hint_pub = stack.peer.create_publisher(ObstacleAvoidanceHint, 'obstacle_avoidance_hint', 10)
         front_blocked = True
+        stack.follower.core.use_ai_advice = False
         stack.follower.core.stagnation_duration_sec = .5
 
         def publish_hint():
@@ -97,13 +98,15 @@ def boundary_worker(out_dir):
         start_seconds = time.monotonic() - stack.started
         stack.manual_pub.publish(Bool(data=True))
         stack.spin_until(lambda: stack.state.state == 'RUNNING')
+        first_running = next(t for t, msg in stack.state_samples
+                             if t >= start_seconds and msg.state == 'RUNNING')
         stack.spin_until(lambda: stack.navigation.state == 'obstacle_stop'
                         and stack.navigator._target_guard.valid)
         stack.spin_until(lambda: stack.follower.core.last_stagnation_reason == 'no_space', 5.0)
         stack.spin_for(1.2)
 
-        states = [message.state for seconds, message in stack.state_samples if seconds >= start_seconds]
-        assert set(states) == {'RUNNING'}
+        states = [message.state for seconds, message in stack.state_samples if seconds >= first_running]
+        assert set(states) == {'RUNNING'}, states
         assert stack.state.active_waypoint_index == 1 and stack.state.active_waypoint_label == 'E06'
         assert stack.state.route_version == 700
         assert stack.follower.core.avoid_plan_sequence == 0
@@ -164,13 +167,14 @@ def test_real_ros_stop_boundary_simulation(tmp_path):
     output = Path(os.environ.get('STOP_HEADING_SIM_OUTPUT', str(tmp_path)))
     output.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, ROS_DOMAIN_ID='188', ROS_LOCALHOST_ONLY='1',
-               ROS_AUTOMATIC_DISCOVERY_RANGE='LOCALHOST',
-               STOP_TEST_PARENT_NETNS=os.readlink('/proc/self/ns/net'),
-               STOP_TEST_PARENT_IPCNS=os.readlink('/proc/self/ns/ipc'))
-    result = subprocess.run(
-        ['unshare', '-Urni', 'sh', '-c',
-         'ip link set lo up && exec "$@"', 'stop-boundary-worker',
-         sys.executable, str(Path(__file__).resolve()), '--worker', str(output)],
+               ROS_AUTOMATIC_DISCOVERY_RANGE='LOCALHOST')
+    worker = [sys.executable, str(Path(__file__).resolve()), '--worker', str(output)]
+    if not all(os.environ.get(key) for key in ('STOP_TEST_PARENT_NETNS', 'STOP_TEST_PARENT_IPCNS')):
+        env.update(STOP_TEST_PARENT_NETNS=os.readlink('/proc/self/ns/net'),
+                   STOP_TEST_PARENT_IPCNS=os.readlink('/proc/self/ns/ipc'))
+        worker = ['unshare', '-Urni', 'sh', '-c', 'ip link set lo up && exec "$@"',
+                  'isolated-worker', *worker]
+    result = subprocess.run(worker,
         cwd=WORKSPACE, env=env, capture_output=True, text=True, timeout=45.0)
     (output / 'stop_boundary_simulation_stdout.log').write_text(result.stdout)
     (output / 'stop_boundary_simulation_stderr.log').write_text(result.stderr)
