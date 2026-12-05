@@ -238,7 +238,7 @@ def build_prompt(events: Sequence[PassingEvent], files: Dict[str, List[Tuple[str
         '',
         '出力は次の形式の JSON だけとし、前後に文章を付けない。すべての候補 id を含めること。',
         '{"events": [{"id": "e001", "is_robot": true, "robot_confidence": 0.9, '
-        '"number": "065", "number_confidence": 0.6, "note": "短い根拠"}]}',
+        '"number": "123", "number_confidence": 0.6, "note": "短い根拠"}]}',
         '- robot_confidence は、ロボットであることの確信度（0〜1）。',
         '- number は数字の文字列。ロボットでも数字がはっきりしない場合は最も可能性の高い読みを'
         '入れ、number_confidence（0〜1）を低くする。まったく読めない場合だけ null。',
@@ -329,6 +329,24 @@ def speech_text(number: Optional[str]) -> str:
 
 PROMPT_PLACEHOLDER = '{prompt}'
 IMAGES_PLACEHOLDER = '{images}'
+
+CLASSIFICATION_INSTRUCTIONS_FILE = 'classification_instructions.txt'
+CLASSIFICATION_INSTRUCTIONS = (
+    'Classify the supplied passing-object images and read robot number plates. '
+    'Use only the supplied images. Do not run commands, use tools, inspect files, '
+    'or perform unrelated work. Return only the JSON requested by the user. '
+    'Keep the note concise.\n'
+).encode('utf-8')
+DEFAULT_CODEX_COMMAND = (
+    'codex', 'exec', '--ignore-user-config', '--ignore-rules', '--ephemeral',
+    '--skip-git-repo-check', '--sandbox', 'read-only',
+    '--disable', 'shell_tool', '--disable', 'multi_agent', '--disable', 'multi_agent_v2',
+    '--disable', 'plugins', '--disable', 'skill_search', '--enable', 'fast_mode',
+    '-c', 'service_tier="fast"', '-c', 'web_search="disabled"',
+    '-c', 'model_reasoning_effort="medium"',
+    '-c', 'model_instructions_file="classification_instructions.txt"',
+    '--model', 'gpt-6.2-sol', IMAGES_PLACEHOLDER, '--', PROMPT_PLACEHOLDER,
+)
 
 
 @dataclass(frozen=True)

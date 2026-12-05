@@ -156,3 +156,12 @@ def test_selector_demotes_repeatedly_failing_backend() -> None:
 def test_selector_with_single_backend_retries_it() -> None:
     assert BackendSelector([CLAUDE]).plan(2) == [CLAUDE, CLAUDE]
     assert BackendSelector([]).plan(2) == []
+
+
+def test_launch_yaml_and_direct_node_use_the_same_cli_defaults():
+    from pathlib import Path
+    import yaml
+    from passing_robot_detector.judge_core import DEFAULT_CODEX_COMMAND
+    path = Path(__file__).parents[1] / 'params/default.yaml'
+    params = yaml.safe_load(path.read_text())['passing_robot_detector']['ros__parameters']
+    assert params['cli_command'] == list(DEFAULT_CODEX_COMMAND)

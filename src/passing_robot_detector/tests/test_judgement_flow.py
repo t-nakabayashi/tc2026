@@ -92,3 +92,31 @@ def test_operator_command_discards_in_flight_result(flow, tmp_path, command):
     assert flow._invocation is None
     assert not flow._in_flight
     flow._report.assert_not_called()
+
+
+def test_classification_instructions_are_saved_but_not_attached_as_an_image(flow, tmp_path, monkeypatch):
+    from passing_robot_detector import passing_robot_detector_node as module
+    from passing_robot_detector.judge_core import (
+        CLASSIFICATION_INSTRUCTIONS, CLASSIFICATION_INSTRUCTIONS_FILE,
+        DEFAULT_CODEX_COMMAND, CliBackend,
+    )
+    event = candidate('e001', 10.0)
+    flow._in_flight = [(event, {'frames': []})]
+    flow._plan = [CliBackend('primary:codex', DEFAULT_CODEX_COMMAND, '--image={path}')]
+    flow._attempt = 0
+    flow._request_files = {'frame.jpg': b'image'}
+    flow._request_listing = {event.event_id: [('frame.jpg', '通過前の画像')]}
+    flow._workspace_root = tmp_path
+    flow._cli_timeout = 90.0
+    flow._cli_max_attempts = 2
+    runner = Mock()
+    factory = Mock(return_value=runner)
+    monkeypatch.setattr(module, 'CliRunner', factory)
+    PassingRobotDetectorNode._start_attempt(flow)
+    files = runner.start.call_args.kwargs['files']
+    assert files[CLASSIFICATION_INSTRUCTIONS_FILE] == CLASSIFICATION_INSTRUCTIONS
+    command = factory.call_args.args[0].command
+    attached = [arg for arg in command if arg.startswith('--image=')]
+    assert len(attached) == 1 and attached[0].endswith('/frame.jpg')
+    assert not any(CLASSIFICATION_INSTRUCTIONS_FILE in arg for arg in attached)
+    assert command[-2] == '--'

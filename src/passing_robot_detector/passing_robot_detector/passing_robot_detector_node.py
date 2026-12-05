@@ -36,7 +36,10 @@ from std_msgs.msg import String
 from tc_route_msgs.msg import AvoidanceStatus, FollowerState
 
 from avoidance_advisor.cli_core import STATUS_DONE, CliConfig, CliInvocation, CliRunner
-from passing_robot_detector.judge_core import (BackendSelector, CliBackend, IMAGES_PLACEHOLDER,
+from passing_robot_detector.judge_core import (BackendSelector, CliBackend,
+                                               CLASSIFICATION_INSTRUCTIONS,
+                                               CLASSIFICATION_INSTRUCTIONS_FILE,
+                                               DEFAULT_CODEX_COMMAND,
                                                Judgement, PROMPT_PLACEHOLDER, SectionGate,
                                                build_prompt,
                                                choose_report, frame_window, is_target_event,
@@ -196,8 +199,7 @@ class PassingRobotDetectorNode(Node):
         self.declare_parameter('image_buffer_sec', 20.0)
         # 主の CLI のコマンド列。`{prompt}` を要求文、`{images}` を画像引数の列へ置換する。
         self.declare_parameter('cli_command',
-                               ['codex', 'exec', '--skip-git-repo-check', '--ephemeral',
-                                '-s', 'read-only', PROMPT_PLACEHOLDER, IMAGES_PLACEHOLDER])
+                               list(DEFAULT_CODEX_COMMAND))
         # 画像 1 枚ごとの引数の書式。`{path}` を画像の絶対パスへ置換する。空なら
         # 引数で添付せず、作業ディレクトリの画像を開くよう要求文で指示する。
         self.declare_parameter('cli_image_arg', '--image={path}')
@@ -569,7 +571,9 @@ class PassingRobotDetectorNode(Node):
         request_id = time.strftime('%Y%m%d_%H%M%S_') + uuid.uuid4().hex[:6]
         workspace = self._workspace_root / request_id
         prompt = build_prompt(events, self._request_listing, backend.attach_images)
+        image_count = len(files)
         command = backend.build(prompt, [str(workspace / name) for name in files])
+        files[CLASSIFICATION_INSTRUCTIONS_FILE] = CLASSIFICATION_INSTRUCTIONS
         runner = CliRunner(CliConfig(command=command, timeout_sec=self._cli_timeout,
                                      workspace_root=self._workspace_root))
         self._backend = backend
@@ -577,7 +581,7 @@ class PassingRobotDetectorNode(Node):
                                         request_id=request_id)
         self.get_logger().info(
             f'AI 判定を要求しました（{", ".join(e.event_id for e in events)}、'
-            f'{backend.name}、画像{len(files)}枚、'
+            f'{backend.name}、画像{image_count}枚、'
             f'試行{self._attempt}/{len(self._plan)}、作業 {workspace}）')
 
     def _poll_invocation(self) -> None:

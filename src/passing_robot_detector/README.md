@@ -35,6 +35,11 @@ source install/setup.bash
 ros2 launch passing_robot_detector passing_robot_detector.launch.py
 ```
 
+AI 判定の既定は `gpt-6.2-sol`、推論 `medium`、Fast 要求である。
+Codex は保存済み認証を使い、ユーザー設定・プラグイン・シェル・Web検索を読み込まない。
+作業ディレクトリの `classification_instructions.txt` に判定専用の指示を保存し、
+指定画像と要求文を渡す。Fast の可否と応答時間はアカウント・回線・サービス状態に依存する。
+
 AI 判定は `codex exec` で行い、異常終了、タイムアウト、応答の形式不備、候補の回答漏れが
 あれば、未判定の候補を `claude -p` で判定し直す。実行ファイルが見つからない CLI は起動時に外す。
 起動ログの「AI 判定の CLI: primary:codex → fallback:claude」で使う CLI を確認できる。
@@ -77,7 +82,7 @@ ros2 topic pub --once /passing_robot_detector/command std_msgs/msg/String "{data
 | `section_start_wp_index` | int | 1150 | 区間開始とみなす目標ウェイポイント番号 |
 | `require_section` | bool | true | false で起動直後から区間内（記録再生の確認用）。launch 引数でも指定できる |
 | `include_avoidance_overtake` | bool | true | false で回避中の追い越しを対象外にする |
-| `cli_command` | string[] | codex exec | 主の CLI。`{prompt}` を要求文、`{images}` を画像引数へ置換する |
+| `cli_command` | string[] | gpt-6.2-sol / medium / Fast 要求 | 主の CLI。`{prompt}` を要求文、`{images}` を画像引数へ置換する |
 | `cli_image_arg` | string | `--image={path}` | 主の CLI の画像 1 枚ごとの引数。空なら作業ディレクトリの画像を開かせる |
 | `fallback_cli_command` | string[] | claude -p | 予備の CLI。`[""]` で予備を使わない |
 | `fallback_cli_image_arg` | string | `""` | 予備の CLI の画像引数 |

@@ -21,10 +21,42 @@ passing_robot_detector:
     camera_hfov_deg: 70.0
     image_buffer_sec: 20.0
 
-    # codex は Git リポジトリ外での実行に --skip-git-repo-check を要する。--image は値を
-    # 複数取るため、`--image=<path>` の形で 1 枚ずつ渡し、要求文より後に置く。
-    cli_command: ["codex", "exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only",
-                  "{prompt}", "{images}"]
+    # 判定専用の短い指示と画像だけを渡す。保存済み認証を使い、ユーザー設定は読み込まない。
+    # 画像引数の後を -- で区切り、要求文を独立した位置引数にする。
+    cli_command:
+      - codex
+      - exec
+      - --ignore-user-config
+      - --ignore-rules
+      - --ephemeral
+      - --skip-git-repo-check
+      - --sandbox
+      - read-only
+      - --disable
+      - shell_tool
+      - --disable
+      - multi_agent
+      - --disable
+      - multi_agent_v2
+      - --disable
+      - plugins
+      - --disable
+      - skill_search
+      - --enable
+      - fast_mode
+      - -c
+      - service_tier="fast"
+      - -c
+      - web_search="disabled"
+      - -c
+      - model_reasoning_effort="medium"
+      - -c
+      - model_instructions_file="classification_instructions.txt"
+      - --model
+      - gpt-6.2-sol
+      - '{images}'
+      - --
+      - '{prompt}'
     cli_image_arg: "--image={path}"
     # 予備。claude は画像を作業ディレクトリから Read で開く。--allowedTools は値を複数取る
     # ため、要求文はその前（-p の直後）に置く。予備を使わない場合は [""] にする。
