@@ -82,7 +82,7 @@ def test_real_model_5hz_headers_and_input_recovery(tmp_path):
             while time.monotonic() < deadline:
                 if send and time.monotonic() >= next_send:
                     publish(valid)
-                    next_send = time.monotonic()+0.033
+                    next_send = time.monotonic()+0.1
                 rclpy.spin_once(probe, timeout_sec=0.01)
 
         log = open(sys.argv[2], 'w')
@@ -90,7 +90,7 @@ def test_real_model_5hz_headers_and_input_recovery(tmp_path):
             '--ros-args','-p','image_topic:=/sample/test/image',
             '-p','detections_topic:=/sample/test/detections',
             '-p','annotated_image_topic:=/sample/test/annotated',
-            '-p','cpu_threads:=4'], stdout=log, stderr=subprocess.STDOUT)
+            '-p','cpu_threads:=1'], stdout=log, stderr=subprocess.STDOUT)
         try:
             deadline = time.monotonic()+15
             while not results and time.monotonic() < deadline:
@@ -99,7 +99,7 @@ def test_real_model_5hz_headers_and_input_recovery(tmp_path):
             assert results, 'No real-model output received'
             spin_for(1.0, send=True)
             steady_start = len(results)
-            spin_for(2.4, send=True)
+            spin_for(4.0, send=True)
             stamps = [m.header.stamp.sec for _,m in results]
             assert len(stamps) == len(set(stamps)), 'same frame was processed repeatedly'
             assert all(m.header.frame_id == 'test_camera' and m.header.stamp.sec in sent
