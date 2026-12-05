@@ -800,7 +800,7 @@ class RouteFollowerNode(Node):
         msg.segment_length_m = float(state.get("segment_length_m", 0.0))
         msg.active_target_distance_m = float(self._compute_active_target_distance(output))
         msg.target_valid = (
-            msg.state in ("RUNNING", "AVOIDING", "ALIGNING_STOP")
+            msg.state in ("RUNNING", "AVOIDING", "ALIGNING_STOP", "OBSERVING_SIDE")
             and output.target_pose is not None
         )
         if msg.target_valid:

@@ -19,7 +19,7 @@ class ResumeTargetGate:
 
     def update_follower(self, route_version: int, state: str) -> None:
         if (self.pending_version == route_version
-                and state in {'RUNNING', 'ALIGNING_STOP'}):
+                and state in {'RUNNING', 'ALIGNING_STOP', 'OBSERVING_SIDE'}):
             self.started_version = route_version
 
     def accept_target(self, stamp: float) -> bool:

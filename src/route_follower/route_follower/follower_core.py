@@ -131,6 +131,7 @@ class FollowerOutput:
 class FollowerStatus(Enum):
     IDLE = auto()
     RUNNING = auto()
+    OBSERVING_SIDE = auto()
     ALIGNING_STOP = auto()
     WAITING_STOP = auto()
     STAGNATION_DETECTED = auto()
@@ -238,6 +239,8 @@ class FollowerCore(RecoveryBehavior):
 
         # 出力キャッシュ（/active_target保険再送等に使いたい場合）
         self.last_target: Optional[Pose] = None
+        self.avoidance_progress_timeout_sec = 15.0
+        self._side_observation_deadline = 0.0
         self._stop_alignment_target: Optional[Pose] = None
 
         # reroute待機
@@ -548,7 +551,7 @@ class FollowerCore(RecoveryBehavior):
                 self._route_start_requires_manual = True
             self._consume_control_inputs()
         elif self.status in (FollowerStatus.AVOIDING, FollowerStatus.STAGNATION_DETECTED,
-                             FollowerStatus.WAITING_OBSTACLE):
+                             FollowerStatus.WAITING_OBSTACLE, FollowerStatus.OBSERVING_SIDE):
             self.status = FollowerStatus.RUNNING
             self._consume_control_inputs()
         self._stop_alignment_target = None
@@ -652,6 +655,23 @@ class FollowerCore(RecoveryBehavior):
                 and (self._signal_queue_following
                      or math.isfinite(self._signal_queue_stop_ahead_distance()))):
             return self._tick_signal_queue()
+
+        if self.status == FollowerStatus.OBSERVING_SIDE:
+            yaw_error = math.remainder(self.last_target.yaw - self.current_pose.yaw, 2 * math.pi)
+            if (not road_blocked and enough and self._advice_hint_fresh()
+                    and time.time() < self._side_observation_deadline
+                    and abs(yaw_error) > self.stop_alignment_yaw_tolerance_rad):
+                return FollowerOutput(self.last_target, self._make_state_dict())
+            # 新しい方位から取得した観測だけで次の進路を評価する。
+            with self._hint_lock:
+                self._hint_cache.clear()
+                self._hint_enough = False
+                self._hint_received_time = None
+            self.last_target = self.route.waypoints[self.index].pose
+            self.status = FollowerStatus.WAITING_OBSTACLE
+            self._obstacle_retry_since = None
+            self.obstacle_wait_until = None
+            return FollowerOutput(self.last_target, self._make_state_dict())
 
         recovery_output = self._tick_recovery(fb_major, enough)
         if recovery_output is not None:
@@ -1468,21 +1488,38 @@ class FollowerCore(RecoveryBehavior):
         else:
             self._note_no_space()
             self.last_stagnation_reason = 'no_space'
+            if self.avoid_attempt_count:
+                self._obstacle_retry_after_avoidance = True
+                self._obstacle_retry_since = time.time()
+                self.obstacle_wait_until = self._obstacle_retry_since + self.avoidance_retry_wait_sec
+                self._observe_open_side(waypoint)
         return FollowerOutput(self.last_target, self._make_state_dict())
 
-    def _keep_waiting_without_room(self) -> FollowerOutput:
-        """回避の候補が無い場合、再経路を要求せず現在の目標のまま待機を続ける.
+    def _observe_open_side(self, wp):
+        if (not self.avoid_attempt_count
+                or not self._is_currently_stopped() or not self._advice_hint_fresh()
+                or self._signal_queue_following or math.isfinite(self._signal_queue_stop_ahead_distance())
+                or not all(math.isfinite(v) and v >= 0 for v in (wp.left_open, wp.right_open))):
+            return
+        pose = self.current_pose
+        angle = math.pi / 4 if wp.left_open > wp.right_open else -math.pi / 4
+        self.last_target = Pose(pose.x, pose.y, math.remainder(pose.yaw + angle, 2 * math.pi))
+        self.status = FollowerStatus.OBSERVING_SIDE
+        self._side_observation_deadline = time.time() + self.avoidance_progress_timeout_sec
 
-        幅 0 の横断歩道上で人や他のロボットに止められた場合も、障害物が動けば
-        走行を再開できるため、目標を変えずに RUNNING へ戻る。前方が空けば navigator がそのまま
-        追従を再開し、塞がったままなら次の滞留検知で回避を再評価する。
-        """
-        self.status = FollowerStatus.RUNNING
-        self.obstacle_wait_until = None
+    def _keep_waiting_without_room(self) -> FollowerOutput:
+        """候補不足も再試行として数え、経路を保持して10秒後に再評価する。"""
+        self.status = FollowerStatus.WAITING_OBSTACLE
+        self._advice_episode_done = True
+        self._obstacle_retry_pending = True
+        self._obstacle_retry_after_avoidance = True
+        self._obstacle_retry_since = time.time() if self._is_currently_stopped() else None
+        self.obstacle_wait_until = (self._obstacle_retry_since + self.avoidance_retry_wait_sec
+                                    if self._obstacle_retry_since is not None else None)
         self.stagnation_hold_start = None
         self.last_stagnation_reason = "no_space"
         self._note_no_space()
-        self.log("[FollowerCore] No avoidance candidate -> keep waiting at the current target")
+        self._observe_open_side(self.route.waypoints[self.index])
         return FollowerOutput(self.last_target, self._make_state_dict())
 
     def _enter_waiting_reroute(self) -> None:

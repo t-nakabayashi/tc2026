@@ -291,3 +291,6 @@ heartbeatは受信間隔と発行からの経過がともに `follower_timeout_s
 有効なFollowerStateのobstacle_phaseがrecovery_executing、recovery_local_avoiding、recovery_returningの場合、0.2m/s・0.3rad/s以下で追従する。
 次の目標への方位差が0.10radを超える間は並進しない。障害物距離を受信中も、旋回を止める方位差は同じ0.10radとする。
 待機・無効目標・入力途絶の停止契約は通常と共通である。
+
+回避試行後に同じウェイポイントで `no_space` になると、`OBSERVING_SIDE` で現在方位から登録空き幅の広い側へ45度その場旋回する。左右同幅なら右を選ぶ。
+旋回後の観測で前方が開けば追従に戻る。閉塞が続く場合は停止確認から再試行時間（既定10秒）を待ち、回避候補がなければ次の45度旋回に入る。

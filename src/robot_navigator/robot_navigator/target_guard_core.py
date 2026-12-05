@@ -5,7 +5,7 @@ import math
 class TargetGuard:
     """同世代のheartbeatだけを受け付け、異常後は新しい開始操作を要求する。"""
 
-    MOVING = frozenset(('RUNNING', 'AVOIDING', 'ALIGNING_STOP'))
+    MOVING = frozenset(('RUNNING', 'AVOIDING', 'ALIGNING_STOP', 'OBSERVING_SIDE'))
     READY = MOVING | {'IDLE', 'WAITING_STOP', 'STAGNATION_DETECTED', 'WAITING_REROUTE',
                       'WAITING_OBSTACLE'}
 

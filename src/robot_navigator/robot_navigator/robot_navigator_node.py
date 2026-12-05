@@ -747,7 +747,7 @@ class RobotNavigator(Node):
             bearing = math.atan2(goal_pos.y - pose_pos.y, goal_pos.x - pose_pos.x)
             yaw_error = self.normalize_angle(bearing - current_yaw)
             if (distance <= self.pos_tol
-                    or self._follower_control_state == 'ALIGNING_STOP'):
+                    or self._follower_control_state in ('ALIGNING_STOP', 'OBSERVING_SIDE')):
                 yaw_error = self.normalize_angle(target_yaw - current_yaw)
 
             angle_error_deg = math.degrees(yaw_error)
@@ -825,7 +825,7 @@ class RobotNavigator(Node):
         dx = tx - cx
         dy = ty - cy
         distance_error = math.hypot(dx, dy)
-        aligning_stop = getattr(self, '_follower_control_state', '') == 'ALIGNING_STOP'
+        aligning_stop = getattr(self, '_follower_control_state', '') in ('ALIGNING_STOP', 'OBSERVING_SIDE')
         recovery_motion = getattr(self, '_recovery_motion', False)
         # 回避目標ではfollowerの到達半径0.25mより内側まで追従する。
         precise_position = (getattr(self, '_follower_control_state', '') == 'AVOIDING'

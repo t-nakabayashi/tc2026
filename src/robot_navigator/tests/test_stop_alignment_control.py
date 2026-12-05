@@ -37,8 +37,10 @@ def controller():
 
 
 @pytest.mark.parametrize('anchor_xy', [(0., 0.), (.577, 0.), (-2., 4.)])
-def test_alignment_uses_yaw_and_never_translates_toward_drifted_anchor(anchor_xy):
+@pytest.mark.parametrize('state', ['ALIGNING_STOP', 'OBSERVING_SIDE'])
+def test_alignment_uses_yaw_and_never_translates_toward_drifted_anchor(anchor_xy, state):
     node = controller()
+    node._follower_control_state = state
     current = pose(yaw=math.radians(28.))
     target = pose(*anchor_xy, yaw=math.radians(3.))
     command, debug = RobotNavigator.compute_time_optimal_cmd_vel(

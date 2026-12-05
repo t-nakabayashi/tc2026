@@ -1,5 +1,6 @@
 """繰り返し失敗・再計画途絶でも経路を失わず、観測復旧後に回避を再試行する。"""
 
+import math
 from types import SimpleNamespace as NS
 
 import pytest
@@ -451,3 +452,31 @@ def test_road_blocked_confirmation_takes_priority_over_local_restop_retry(monkey
     assert not s.core.avoid_active
     s.advance(.3)
     assert s.core.avoid_attempt_count == 2
+
+
+@pytest.mark.parametrize('left,right,sign', [(.1, .05, 1), (.05, .1, -1), (.1, .1, -1), (0., 0., -1)])
+def test_no_space_after_avoidance_repeats_observation_after_wait(monkeypatch, left, right, sign):
+    s = Scenario(monkeypatch)
+    c = s.core
+    wp = c.route.waypoints[0]
+    assert c._start_avoidance_sequence(wp, c.current_pose, .8, .9)
+    c._retry_obstacle('avoidance_failed')
+    wp.left_open, wp.right_open = left, right
+    s.advance(c.avoidance_retry_wait_sec + .2)
+    assert c.status == FollowerStatus.OBSERVING_SIDE
+    assert c.last_target == Pose(0., 0., sign * math.pi / 4)
+    for step in range(2, 10):
+        c.update_pose(c.last_target)
+        s.advance(.1)
+        assert c.status == FollowerStatus.WAITING_OBSTACLE
+        assert not c._advice_hint_fresh()
+        s.advance(c.avoidance_retry_wait_sec - .1)
+        assert c.status == FollowerStatus.WAITING_OBSTACLE
+        s.advance(.4)
+        assert c.status == FollowerStatus.OBSERVING_SIDE
+        angle = sign * step * math.pi / 4
+        assert math.cos(c.last_target.yaw - angle) == pytest.approx(1.)
+    c.update_pose(c.last_target)
+    s.advance(.5, blocked=False)
+    assert c.status == FollowerStatus.RUNNING
+    assert c.index == 0 and c.avoid_attempt_count == 1
