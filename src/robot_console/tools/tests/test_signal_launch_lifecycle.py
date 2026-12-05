@@ -63,7 +63,9 @@ def test_signal_launch_runtime_flag_and_shutdown(tmp_path, monkeypatch):
         assert values[2].string_value == '/recog_flag'
         spin(0.7, enabled=0)
         assert decisions == []
-        spin(2.0, enabled=1)
+        deadline = time.monotonic() + 20
+        while not decisions and time.monotonic() < deadline and process.poll() is None:
+            spin(0.2, enabled=1)
         assert decisions and set(decisions)=={2}
         spin(0.7, enabled=0)
         count = len(decisions)

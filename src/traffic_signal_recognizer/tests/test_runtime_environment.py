@@ -48,7 +48,7 @@ def test_launch_both_nodes_use_runtime_and_signal_gate(monkeypatch, tmp_path):
             action.execute(context)
     assert len(captured) == 2
     for node in captured:
-        assert node['prefix'][0].perform(context).endswith('/python')
+        assert node['prefix'][0].perform(context) == default_python(module.get_package_prefix('yolo_detector'))
         assert node['additional_env'] == {'PYTHONPATH': '/signal/overlay'}
     yolo = next(n for n in captured if n['package']=='yolo_detector')
     params = yolo['parameters'][0]

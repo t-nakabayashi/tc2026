@@ -23,7 +23,10 @@ jobs:
           required-ros-distributions: jazzy
 
       - name: Install Python dependencies
-        run: python3 -m pip install --break-system-packages -r requirements.txt
+        run: |
+          python3 -m pip install --break-system-packages -r requirements.txt
+          python3 -m venv --without-pip --system-site-packages src/yolo_detector/yolo_detector/.venv
+          touch src/yolo_detector/yolo_detector/.venv/COLCON_IGNORE
 
       - name: Install ROS dependencies
         run: |
@@ -39,9 +42,10 @@ jobs:
       - name: Run pytest
         shell: bash
         run: |
-          sudo unshare --net bash -c '
+          sudo env STOP_TEST_PARENT_NETNS="$(readlink /proc/self/ns/net)" \
+              STOP_TEST_PARENT_IPCNS="$(readlink /proc/self/ns/ipc)" unshare --net --ipc bash -c '
             ip link set lo up
-            exec sudo -u "$SUDO_USER" bash -c "
+            exec sudo --preserve-env=STOP_TEST_PARENT_NETNS,STOP_TEST_PARENT_IPCNS -u "$SUDO_USER" bash -c "
               source /opt/ros/jazzy/setup.bash
               source install/setup.bash
               python3 scripts/run_pytest.py -v
