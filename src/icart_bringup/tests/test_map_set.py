@@ -44,7 +44,7 @@ def maps(tmp_path):
 
 
 def test_switch_and_rollback_keep_map_and_route_together(maps):
-    for selection in ('current', 'r000', 'previous', 'current'):
+    for selection in ('current', 'r007', 'r000', 'previous', 'current'):
         info = select_map_set(maps, selection)
         assert map_set_status(maps) == info
         target = maps/'tsukuba2026_sets'/SETS[selection]
