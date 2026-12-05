@@ -29,6 +29,7 @@
 | 本走行経路・課題A | [実機ICPの採用経路r005](../src/route_planner/routes/tsukuba2026_r005/README.md)、[間引き原本・個別起動カード](../src/route_planner/routes/tsukuba2026_5m/README.md)、[密な原本・通路網](../src/route_planner/routes/tsukuba2026/README.md) |
 | 自己位置推定 | [GNSS/LIO融合](../src/gnss_lio_fusion/README.md)、[ICP](../src/icp_localization/README.md) |
 | 音声案内 | [robot_voice](../src/robot_voice/README.md) |
+| 選択課題E（すれ違いロボットの認識） | [passing_robot_detector](../src/passing_robot_detector/README.md) |
 | 環境・検証・成果物の扱い | [開発と検証](development.md) |
 
 セッションには生成時の設定コピーが保存され、現在のソース設定と同一とは限らない。

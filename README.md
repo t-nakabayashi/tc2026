@@ -62,6 +62,7 @@ ROS 2 Jazzy ワークスペース。初めて読む場合は[システム構成]
 | [`src/road_blockage_detector`](src/road_blockage_detector/README.md) | YOLO検出結果と自己位置から道路封鎖を判定し、検出矩形と判定データを配信 |
 | [`src/robot_console`](src/robot_console/README.md)          | 運行・設定・記録・解析を扱う8タブのPyQt5操作画面と、読取専用HTML遠隔観測UI |
 | [`src/robot_voice`](src/robot_voice/README.md)              | GUIから任意起動する日本語音声案内。停止・回避方向と距離・再開、任意のウェイポイント番号読み上げ |
+| [`src/passing_robot_detector`](src/passing_robot_detector/README.md) | 選択課題E。URGですれ違いを検知し、通過前後の画像をAIエージェントに判定させて、すれ違ったロボットのナンバーを画面と音声で報告 |
 | [`src/tc_diagnostics`](src/tc_diagnostics/README.md)        | 各ノードが `/diagnostics` へ自己申告診断を配信するための共通ヘルパ |
 
 ワークスペース横断の仕様書は [`docs/`](docs/)、パッケージ固有の設計書は各パッケージ

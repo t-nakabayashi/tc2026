@@ -1,0 +1,76 @@
+# AI 判定は主の CLI（codex exec）で行い、失敗したら予備の CLI（claude -p）で行う。
+# 実行ファイルが見つからない CLI は起動時に外すため、codex だけの機上 PC でも、claude だけの
+# 開発 PC でも同じ設定で動く。
+# 作業ディレクトリはリポジトリ外（空ならシステムの一時ディレクトリ配下）に作る。
+# リポジトリ内で起動すると、リポジトリの設定や指示をエージェントが読み込むためである。
+passing_robot_detector:
+  ros__parameters:
+    scan_topic: /scan
+    odom_topic: /ypspur_ros/odom
+    image_topic: /usb_cam/image_raw
+    follower_state_topic: /follower_state
+    avoidance_status_topic: /avoidance_status
+
+    # 往路の信号あり横断歩道（E07、WP1104）を渡り切った先。横断歩道は約16 mで、
+    # 回避幅が0の区間がWP1160付近まで続く。
+    section_start_wp_index: 1150
+    require_section: true
+    include_avoidance_overtake: true
+    overtake_max_lateral_m: 1.5
+
+    camera_hfov_deg: 70.0
+    image_buffer_sec: 20.0
+
+    # 判定専用の短い指示と画像だけを渡す。保存済み認証を使い、ユーザー設定は読み込まない。
+    # 画像引数の後を -- で区切り、要求文を独立した位置引数にする。
+    cli_command:
+      - codex
+      - exec
+      - --ignore-user-config
+      - --ignore-rules
+      - --ephemeral
+      - --skip-git-repo-check
+      - --sandbox
+      - read-only
+      - --disable
+      - shell_tool
+      - --disable
+      - multi_agent
+      - --disable
+      - multi_agent_v2
+      - --disable
+      - plugins
+      - --disable
+      - skill_search
+      - --enable
+      - fast_mode
+      - -c
+      - service_tier="fast"
+      - -c
+      - web_search="disabled"
+      - -c
+      - model_reasoning_effort="medium"
+      - -c
+      - model_instructions_file="classification_instructions.txt"
+      - --model
+      - gpt-6.2-sol
+      - '{images}'
+      - --
+      - '{prompt}'
+    cli_image_arg: "--image={path}"
+    # 予備。claude は画像を作業ディレクトリから Read で開く。--allowedTools は値を複数取る
+    # ため、要求文はその前（-p の直後）に置く。予備を使わない場合は [""] にする。
+    fallback_cli_command: ["claude", "-p", "{prompt}", "--output-format", "text",
+                           "--allowedTools", "Read"]
+    fallback_cli_image_arg: ""
+    cli_demote_after_failures: 2
+    cli_timeout_sec: 90.0
+    cli_max_attempts: 2
+    workspace_root: ""
+    max_events_per_request: 3
+    min_robot_confidence: 0.5
+
+    audio_enabled: true
+    audio_device: default
+    speech_repeat: 2
+    show_window: true
