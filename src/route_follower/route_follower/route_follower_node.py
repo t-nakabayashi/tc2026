@@ -372,6 +372,7 @@ class RouteFollowerNode(Node):
                     ),
                     line_stop=bool(getattr(w, "line_stop", False)),
                     signal_stop=bool(getattr(w, "signal_stop", False)),
+                    task_a_edge=getattr(w, "task_a_edge", ""),
                     left_open=float(getattr(w, "left_open", 0.0)),
                     right_open=float(getattr(w, "right_open", 0.0)),
                 )
@@ -898,7 +899,8 @@ class RouteFollowerNode(Node):
         reason_label = str(self.core.last_stagnation_reason)
         normalized_reason = self._normalize_reason_label(reason_label)
         req.reason_code = int(self._convert_reason_code(normalized_reason))
-        req.reason_detail = normalized_reason or reason_label
+        req.reason_detail = (reason_label if reason_label.startswith("road_blocked_task_a_")
+                             else normalized_reason or reason_label)
         req.avoid_trial_count = min(int(self.core.avoid_attempt_count), (1 << 32) - 1)
         req.last_hint_blocked = bool(self.core.get_hint_front_blocked())
         req.last_applied_offset_m = float(self.core.last_applied_offset_m)

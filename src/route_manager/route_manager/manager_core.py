@@ -145,6 +145,7 @@ class WaypointLite:
     right_open: float = 0.0
     left_open: float = 0.0
     segment_is_fixed: bool = False
+    task_a_edge: str = ""
 
 
 @dataclass

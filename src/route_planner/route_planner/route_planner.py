@@ -207,6 +207,9 @@ def apply_segment_fixed_flags(
         if getattr(origin, "segment_id", None) == "__virtual__":
             is_fixed = False
         wp.segment_is_fixed = bool(is_fixed)
+        if block_name == 'task_a' and block_type == 'variable':
+            wp.task_a_edge = ('return' if origin.segment_id == '__virtual__'
+                              else f'{origin.edge_u}/{origin.edge_v}')
 
 
 def stamp_edge_end_labels(wps: List[Waypoint], src_label: str, dst_label: str) -> None:
@@ -702,6 +705,7 @@ class RoutePlannerNode(Node):
                 self._record_to_waypoint(record) for record in result.waypoints
             ]
             origins: List[WaypointOrigin] = list(result.origins)
+            apply_segment_fixed_flags(route_wps, origins, self.blocks)
             total_distance = result.total_distance
 
             route_image: Optional[Image] = None
@@ -800,7 +804,13 @@ class RoutePlannerNode(Node):
                 response.route = self.current_route or Route()
                 return response
 
+            if block_name == 'task_a' and current_origin.segment_id == '__virtual__':
+                raise RuntimeError("選択課題Aの帰還区間が通行できないため停止を維持します。")
+
             # 3) 現在走行中エッジの (U,V) と、prev のエッジ内位置を特定
+            if (block_name == 'task_a' and current_origin.segment_id != prev_origin.segment_id
+                    and wps[request.prev_index].label == current_origin.edge_u):
+                prev_origin = current_origin
             u_node = prev_origin.edge_u
             v_node = prev_origin.edge_v
             seg_id_running = prev_origin.segment_id
@@ -842,6 +852,26 @@ class RoutePlannerNode(Node):
                 lab = wps[i].label
                 if lab in required:
                     visited_now.add(lab)
+            if block_name == 'task_a' and {'O11', 'O13'} <= yaml_cps:
+                # 到達済みのCP通路終端だけを通過の根拠とする。仮想帰還点は含めない。
+                entered_at = None
+                crossed = False
+                for wp, origin in zip(wps[:request.prev_index + 1], origins):
+                    if origin.block_name != block_name:
+                        continue
+                    on_cp = (origin.segment_id != '__virtual__'
+                             and {origin.edge_u, origin.edge_v} == {'O11', 'O13'})
+                    if on_cp and entered_at == origin.edge_u and wp.label == origin.edge_v:
+                        crossed = True
+                        break
+                    if wp.label in ('O11', 'O13'):
+                        entered_at = wp.label
+                    elif not on_cp:
+                        entered_at = None
+                if crossed:
+                    visited_now.update(('O11', 'O13'))
+                else:
+                    visited_now.difference_update(('O11', 'O13'))
             hist |= visited_now
 
             remaining_cps_block = list(required - hist)

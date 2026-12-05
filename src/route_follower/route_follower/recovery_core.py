@@ -43,7 +43,7 @@ def path_samples(points, step=.10):
             yield (a[0]+(b[0]-a[0])*i/count, a[1]+(b[1]-a[1])*i/count)
 
 
-def scan_path_clear(points, scan, radius):
+def scan_path_clear(points, scan, radius, *, outside_view_observed=False, require_returns=False):
     """円形車体の掃引を光線の観測範囲と照合する。遮蔽・欠測・視野外は拒否する。"""
     if (len(points) < 2 or not recovery_scan_metadata_valid(scan)
             or not math.isfinite(radius) or radius <= 0):
@@ -66,13 +66,19 @@ def scan_path_clear(points, scan, radius):
             index = (angle-scan.angle_min)/scan.angle_increment
             lo = math.floor(index)
             if lo < 0 or lo >= len(scan.ranges):
+                if outside_view_observed:
+                    continue
                 return False
             following=lo+1
             if following >= len(scan.ranges):
                 if scan.angle_increment*(len(scan.ranges)-1) < 2*math.pi-1e-5:
+                    if outside_view_observed:
+                        continue
                     return False
                 following=0
             for value in (scan.ranges[lo],scan.ranges[following]):
+                if require_returns and not scan.range_min < value <= scan.range_max:
+                    return False
                 if math.isnan(value) or value <= scan.range_min or value == -math.inf:
                     return False
                 limit = scan.range_max if value == math.inf else min(value, scan.range_max)

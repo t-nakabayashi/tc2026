@@ -268,6 +268,7 @@ def held_karp_path(
     start_idx: int,
     goal_idx: int,
     k: int,
+    paired: Optional[Tuple[int, int]] = None,
 ) -> Tuple[float, List[int]]:
     """Held-Karp 法で start→（中継点）→goal の最短順序を求める。"""
     dp: Dict[Tuple[int, int], Tuple[float, Optional[int]]] = {}
@@ -286,6 +287,10 @@ def held_karp_path(
                 # goal は最後に入るように制約
                 if v == goal_idx and mask != (1 << k) - 1 - (1 << goal_idx):
                     continue
+                if paired and u in paired:
+                    other = paired[1] if u == paired[0] else paired[0]
+                    if not mask & (1 << other) and v != other:
+                        continue
                 new_mask = mask | (1 << v)
                 alt = cost_u + dist_matrix.get((u, v), float("inf"))
                 if (new_mask, v) not in dp or alt < dp[(new_mask, v)][0]:
@@ -322,6 +327,7 @@ def solve_variable_route(
     start: str,
     goal: str,
     checkpoints: List[str],
+    required_edge: Optional[Tuple[str, str]] = None,
 ) -> Dict[str, Any]:
     """可変ルート探索。戻り値は edge_sequence/node_sequence/visit_order/stats のみを含む。
 
@@ -432,7 +438,16 @@ def solve_variable_route(
 
     # (5) Held-Karp による順序最適化
     start_idx, goal_idx = 0, k - 1
-    best_cost, order = held_karp_path(dist_matrix, start_idx, goal_idx, k)
+    paired = None
+    if required_edge:
+        u, v = required_edge
+        if not G.has_edge(u, v):
+            raise RuntimeError(f"Required checkpoint edge is blocked: {u}-{v}")
+        paired = (checkpoints.index(u) + 1, checkpoints.index(v) + 1)
+        i, j = paired
+        dist_matrix[i, j] = dist_matrix[j, i] = G[u][v]['weight']
+        path_table[i, j], path_table[j, i] = [u, v], [v, u]
+    best_cost, order = held_karp_path(dist_matrix, start_idx, goal_idx, k, paired)
     if not order or math.isinf(best_cost):
         raise RuntimeError("Failed to find a feasible route order (Held-Karp returned INF or empty order)")
 

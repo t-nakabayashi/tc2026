@@ -32,3 +32,6 @@ bool line_stop
 bool signal_stop
 bool not_skip
 bool segment_is_fixed
+
+# 選択課題Aの進行方向付き通路（例 O10/O12）。仮想帰還区間は return、それ以外は空。
+string task_a_edge

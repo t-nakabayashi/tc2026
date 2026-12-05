@@ -1284,6 +1284,7 @@ class RouteBuilder:
         start: str,
         goal: str,
         checkpoints: List[str],
+        required_edge: Optional[Tuple[str, str]] = None,
     ) -> Dict[str, Any]:
         solver_edges, abs_to_rel = self._prepare_edges_for_solver(edges)
         result = solve_variable_route(
@@ -1292,6 +1293,7 @@ class RouteBuilder:
             start=start,
             goal=goal,
             checkpoints=checkpoints,
+            required_edge=required_edge,
         )
         edge_sequence = result.get("edge_sequence", [])
         for entry in edge_sequence:
@@ -1379,6 +1381,8 @@ class RouteBuilder:
                     start=start,
                     goal=goal,
                     checkpoints=merged_cps,
+                    required_edge=(('O11', 'O13') if bname == 'task_a'
+                                   and {'O11', 'O13'} <= set(merged_cps) else None),
                 )
                 edge_seq: List[Dict[str, Any]] = solve_result.get("edge_sequence", [])
                 if not edge_seq:
