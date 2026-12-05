@@ -201,7 +201,7 @@ class ConsoleCore:
             return
         target = recovery_target(snapshot)
         if target is None:
-            self.complete_task_a_exit(False, '出口の3 m以内で停止し、現在の経路と自己位置を確認してください。', 0)
+            self.complete_task_a_exit(False, '停止し、課題Aの退出点・現在の経路・自己位置を確認してください。', 0)
             return
         with self._lock:
             self._task_a_resume = dict(pending=True, index=target.index,

@@ -1,4 +1,5 @@
 """A失敗時の出口復帰について、画面と操作受付で同じ条件を使う。"""
+import math
 from datetime import datetime, timezone
 
 from .nearby_waypoints import waypoint_by_index
@@ -22,7 +23,7 @@ def recovery_target(snapshot):
             or not follower_is_current(snapshot)):
         return None
     target = waypoint_by_index(snapshot.route_state, snapshot.localization_state, index)
-    if (target is None or target.distance_m > 3.
+    if (target is None or not math.isfinite(target.distance_m)
             or snapshot.route_state.waypoints[index].label != status.get('exit_label')):
         return None
     return target

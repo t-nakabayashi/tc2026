@@ -27,7 +27,7 @@ def scene():
                                     updated_at=datetime.now(timezone.utc)))
 
 
-@pytest.mark.parametrize('invalid', ['unavailable', 'version', 'geometry', 'label', 'pose', 'frame', 'distance', 'follower', 'index'])
+@pytest.mark.parametrize('invalid', ['unavailable', 'version', 'geometry', 'label', 'pose', 'frame', 'nonfinite', 'follower', 'index'])
 def test_exit_target_rejects_stale_or_wrong_geometry(invalid):
     s = scene()
     assert recovery_target(s).index == 2
@@ -37,10 +37,18 @@ def test_exit_target_rejects_stale_or_wrong_geometry(invalid):
     if invalid == 'label': s.task_a_recovery['exit_label'] = 'G'
     if invalid == 'pose': s.localization_state.enu_freshness = FreshnessLevel.STALE
     if invalid == 'frame': s.localization_state.frame_id = 'odom'
-    if invalid == 'distance': s.localization_state.x_m = 5.
+    if invalid == 'nonfinite': s.localization_state.x_m = float('inf')
     if invalid == 'follower': s.follower_state.updated_at -= timedelta(seconds=2)
     if invalid == 'index': s.task_a_recovery['exit_index'] = -1
     assert recovery_target(s) is None
+
+
+@pytest.mark.parametrize('distance', [6.6, 110.])
+def test_exit_target_from_current_position(distance):
+    s = scene()
+    s.localization_state.x_m = 1. + distance
+    target = recovery_target(s)
+    assert target.index == 2 and target.distance_m == pytest.approx(distance)
 
 
 def make_core(monkeypatch):
@@ -178,7 +186,7 @@ def test_card_shows_fixed_exit_action_and_blocks_start_while_pending():
     card.update_localization_check(s)
     card.update_task_a_recovery(s)
     assert card._task_a_exit_button.isEnabled()
-    assert 'ゲート外' in card._task_a_exit_label.toPlainText()
+    assert 'ゲート出口' in card._task_a_exit_label.toPlainText()
     card._task_a_exit_button.click()
     assert requests == [True] and not starts
     s.task_a_resume = dict(pending=True, index=2)

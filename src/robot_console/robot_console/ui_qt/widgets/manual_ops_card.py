@@ -134,7 +134,7 @@ class ManualOpsCard(QtWidgets.QGroupBox):
         self._task_a_exit_button.setEnabled(recovery_target(snapshot) is not None
                                            and not snapshot.route_resume.get('pending') and not request.get('pending')
                                            and (not request.get('uncertain') or status.get('recovery_state') == 'unconfirmed'))
-        text = ('非常停止してゲート外の出口復帰点へ戻し、停止状態で操作。\n'
+        text = ('ゲート出口などで停止し、本線の復帰点までの通路を確認。\n'
                 '設定後は「自律走行を開始 / 再開」で発進します。')
         if request.get('message'):
             text = request['message'] + '\n' + text

@@ -127,9 +127,9 @@ def test_each_measured_or_commanded_motion_is_rejected(core, axis, speed):
     assert not attempt(core, guard=fresh_guard(**{axis: speed})).success
 
 
-@pytest.mark.parametrize('x,allowed', [(3.5, True), (3.500001, False), (6.6, False),
+@pytest.mark.parametrize('x,allowed', [(3.5, True), (3.500001, True), (6.6, True), (110., True),
                                       (float('nan'), False)])
-def test_only_exit_neighborhood_is_accepted(core, x, allowed):
+def test_exit_uses_valid_pose_without_distance_limit(core, x, allowed):
     assert attempt(core, guard=fresh_guard(x=x)).success == allowed
 
 

@@ -14,7 +14,6 @@ class ResumePolicy:
     measurement_timeout_sec: float = 1.0
     future_tolerance_sec: float = 0.2
     max_start_distance_m: float = 100.0
-    task_a_max_exit_distance_m: float = 3.0
     task_a_stopped_linear_mps: float = 0.03
     task_a_stopped_angular_rps: float = 0.03
 
@@ -52,7 +51,7 @@ class ResumeGuard:
     def follower(self, msg):
         self._receive('follower', msg)
 
-    def check(self, route, index):
+    def check(self, route, index, *, limit_distance=True):
         policy = self.policy
         with self._lock:
             now = self.clock()
@@ -83,15 +82,16 @@ class ResumeGuard:
                 return '自己位置とルートの座標系が一致しません。'
             pos, wp = pose_msg.pose.pose.position, route.waypoints[index]
             distance = math.hypot(wp.pose.x - pos.x, wp.pose.y - pos.y)
-            if (not wp.has_pose_enu or not math.isfinite(distance)
-                    or distance > policy.max_start_distance_m):
+            if not wp.has_pose_enu or not math.isfinite(distance):
+                return '現在位置と開始点の有効な座標を確認してください。'
+            if limit_distance and distance > policy.max_start_distance_m:
                 return f'開始点は現在位置から{policy.max_start_distance_m:g} m以内の有効な座標を選択してください。'
             return ''
 
     def check_task_a_exit(self, route, index, *, require_output_stop=True):
-        """退出地点へ手動で移した車体の停止と、短距離の接続だけを受理する。"""
+        """退出後の再開目標と、車体の停止を確認する。"""
         with self._lock:
-            reason = self.check(route, index)
+            reason = self.check(route, index, limit_distance=False)
             if reason:
                 return reason
             policy = self.policy
@@ -104,10 +104,6 @@ class ResumeGuard:
                     abs(drive.output_linear_x) > policy.task_a_stopped_linear_mps
                     or abs(drive.output_angular_z) > policy.task_a_stopped_angular_rps):
                 return 'A退出後の再開準備は、速度指令の停止を確認してから行ってください。'
-            pos = self._samples['pose'][1].pose.pose.position
-            wp = route.waypoints[index]
-            if math.hypot(wp.pose.x - pos.x, wp.pose.y - pos.y) > policy.task_a_max_exit_distance_m:
-                return f'Aの外へ移動し、退出後の再開点から{policy.task_a_max_exit_distance_m:g} m以内で停止してください。'
             return ''
 
     def prepare_task_a_exit(self, route, index):
