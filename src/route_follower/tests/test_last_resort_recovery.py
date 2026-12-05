@@ -13,6 +13,7 @@ class Scene:
         self.now=100.
         monkeypatch.setattr('route_follower.follower_core.time.time',lambda:self.now)
         self.core=FollowerCore(NS(info=lambda *_:None));self.core.use_ai_advice=True
+        self.core.recovery_enabled=True
         wps=[Waypoint('goal',Pose(5,0),left_open=width,right_open=width,line_stop=queue)]
         if queue:wps.append(Waypoint('signal',Pose(7,0),signal_stop=True))
         self.core.update_route(Route(1,wps));self.core.update_pose(Pose(0,0));self.core.tick()

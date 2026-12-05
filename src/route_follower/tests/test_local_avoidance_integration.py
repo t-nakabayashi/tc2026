@@ -23,7 +23,7 @@ def local_stack(monkeypatch):
     waypoint.line_stop = False
     waypoint.left_open = waypoint.right_open = 1.
     stack.core.last_target = waypoint.pose
-    stack.core.recovery_enabled = False
+    assert not stack.core.recovery_enabled
     stack.follower._voice_session = 'local-avoidance-test'
     stack.follower.pub_avoidance = NS(publish=lambda message: None)
     assert stack.core._start_avoidance_sequence(waypoint, stack.pose, .16, .78)

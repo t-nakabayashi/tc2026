@@ -250,6 +250,7 @@ def test_waiting_timeout_without_room_keeps_waiting() -> None:
 
     core.tick()
 
-    assert core.status == FollowerStatus.RUNNING
+    assert core.status == FollowerStatus.WAITING_OBSTACLE
+    assert core._obstacle_retry_pending
     assert core.route_active
     assert core.last_stagnation_reason == 'no_space'

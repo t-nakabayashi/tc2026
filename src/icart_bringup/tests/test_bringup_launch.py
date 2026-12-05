@@ -174,10 +174,10 @@ def _bag_recorders(actions) -> list:
             and 'icart_bringup.bag_record' in _command_text(a)]
 
 
-def test_real_run_records_a_bag_and_enables_gpt_by_default(monkeypatch, tmp_path: Path) -> None:
+def test_real_run_records_a_bag_and_disables_gpt_by_default(monkeypatch, tmp_path: Path) -> None:
     """実機の自律走行では bag を自動記録し、AI 助言は使わない.
 
-    分類の有効化と走行記録を確認する。記録は操作者の開始操作に依存させない。
+    記録は操作者の開始操作に依存させず、LiDARの幅観測は維持する。
     """
     module, context, captured = _real_hardware_setup(monkeypatch, tmp_path)
     context.launch_configurations.update(environment='real', session='session.yaml',
@@ -187,7 +187,10 @@ def test_real_run_records_a_bag_and_enables_gpt_by_default(monkeypatch, tmp_path
     actions = module.setup(context)
 
     follower = next(item for item in captured if item['package'] == 'route_follower')
-    assert _parameter(follower, 'use_ai_advice') is True
+    assert _parameter(follower, 'use_ai_advice') is False
+    packages = [item['package'] for item in captured]
+    assert packages.count('lidar_layer_slicer') == 1
+    assert 'avoidance_advisor' not in packages
     assert len(_bag_recorders(_all_actions(actions))) == 1
 
 
@@ -230,8 +233,7 @@ def test_external_real_drivers_enable_advice_and_link_recording(monkeypatch, tmp
 def test_simulation_does_not_record_and_can_enable_advice(monkeypatch, tmp_path: Path) -> None:
     """模擬環境は自動記録せず、助言を引数で有効にできる。
 
-    助言を有効にしたときだけ、層スライスと助言のノードを起動する。層の観測値は回避幅の
-    上限に効くため、助言なしの基準走行では起動しない。
+    層スライスは回避幅の観測に使い、助言ノードは明示的な有効化で起動する。
     """
     module, context, captured = _real_hardware_setup(monkeypatch, tmp_path)
     monkeypatch.setenv('ROS_DOMAIN_ID', '86')
@@ -250,12 +252,8 @@ def test_simulation_does_not_record_and_can_enable_advice(monkeypatch, tmp_path:
     assert packages.count('avoidance_advisor') == 1
 
 
-def test_advice_nodes_are_absent_when_advice_is_disabled(monkeypatch, tmp_path: Path) -> None:
-    """助言が無効なら、層スライスと助言のノードを起動しない。
-
-    層の観測値は回避幅の上限に効く。助言なしの走行を従来の挙動のまま記録するため、
-    基準の走行ではこれらを動かさない。層は記録したbagから再現できる。
-    """
+def test_width_observation_remains_when_advice_is_disabled(monkeypatch, tmp_path: Path) -> None:
+    """GPTを起動しなくても、回避幅を制約するLiDAR観測は起動する。"""
     module, context, captured = _real_hardware_setup(monkeypatch, tmp_path)
     monkeypatch.setenv('ROS_DOMAIN_ID', '86')
     context.launch_configurations.update(environment='simulation', session='session.yaml',
@@ -265,7 +263,7 @@ def test_advice_nodes_are_absent_when_advice_is_disabled(monkeypatch, tmp_path: 
     module.setup(context)
 
     packages = [item['package'] for item in captured]
-    assert 'lidar_layer_slicer' not in packages
+    assert packages.count('lidar_layer_slicer') == 1
     assert 'avoidance_advisor' not in packages
 
 

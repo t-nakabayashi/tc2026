@@ -9,7 +9,7 @@ from route_follower.recovery_core import (local_point, world_point, validate_pla
 
 
 RECOVERY_DEFAULTS = {
-    'recovery_enabled': True,
+    'recovery_enabled': False,
     'recovery_failure_threshold': 3,
     'recovery_no_space_sec': 60.0,
     'recovery_cooldown_sec': 60.0,

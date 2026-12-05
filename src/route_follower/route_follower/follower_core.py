@@ -1235,13 +1235,13 @@ class FollowerCore(RecoveryBehavior):
             eligible = self._euclid_xy(
                 self.current_pose, self.route.waypoints[self.index].pose) >= self.arrival_threshold
         fresh = enough and self._advice_hint_fresh()
-        if not self.use_ai_advice or not eligible or (fresh and not fb_major):
+        if not eligible or (fresh and not fb_major):
             self._advice_stop_since = None
             self._advice_episode_done = False
             self._advice_failure_reason = ''
             self._discard_advice()
             return
-        if fresh and fb_major and self._is_currently_stopped():
+        if (not fresh or fb_major) and self._is_currently_stopped():
             if self._advice_stop_since is None:
                 self._advice_stop_since = time.time()
                 self._obstacle_observation = ('', -1.0, '')
@@ -1257,9 +1257,9 @@ class FollowerCore(RecoveryBehavior):
 
     def _tick_obstacle_advice(self, wp: Waypoint, pose: Pose, blocked: bool,
                               left: float, right: float, enough: bool) -> Optional[FollowerOutput]:
-        """通常は20秒、待機列は60秒。待機列で認識済みの人・ロボットは追い越さない。"""
+        """通常区間の初回待機を扱う。信号待機列は専用の追従処理を優先する。"""
         if not self.use_ai_advice:
-            return None
+            return self._tick_obstacle_wait_without_ai(wp, pose, blocked, left, right, enough)
         waiting = self.status in (FollowerStatus.STAGNATION_DETECTED,
                                    FollowerStatus.WAITING_OBSTACLE)
         fresh = enough and self._advice_hint_fresh()
@@ -1314,6 +1314,35 @@ class FollowerCore(RecoveryBehavior):
         self.status = FollowerStatus.STAGNATION_DETECTED
         self.last_stagnation_reason = 'classifying_obstacle'
         return FollowerOutput(self.last_target, self._make_state_dict())
+
+    def _tick_obstacle_wait_without_ai(self, wp: Waypoint, pose: Pose, blocked: bool,
+                                       left: float, right: float, enough: bool) -> Optional[FollowerOutput]:
+        """通常区間の初回は停止確認から20秒待ち、最新のLiDARで回避を判断する。"""
+        if self._advice_stop_since is None or self._advice_episode_done:
+            return None
+        if self._is_road_blocked_sustained():
+            self.last_stagnation_reason = 'road_blocked'
+            self._enter_waiting_reroute()
+            return FollowerOutput(self.last_target, self._make_state_dict())
+        self.status = FollowerStatus.WAITING_OBSTACLE
+        self.obstacle_wait_until = self._advice_stop_since + self.max_obstacle_wait_sec
+        fresh = enough and self._advice_hint_fresh()
+        self.last_stagnation_reason = 'waiting_obstacle' if fresh else 'no_hint'
+        if (not fresh or not self._is_currently_stopped()
+                or time.time() < self.obstacle_wait_until):
+            return FollowerOutput(self.last_target, self._make_state_dict())
+        if not blocked:
+            self.status = FollowerStatus.RUNNING
+            self.obstacle_wait_until = None
+            self.last_stagnation_reason = ''
+            return FollowerOutput(self.last_target, self._make_state_dict())
+        self._advice_episode_done = True
+        self.obstacle_wait_until = None
+        if self._start_avoidance_sequence(wp, pose, left, right):
+            self.status = FollowerStatus.AVOIDING
+            self.last_stagnation_reason = 'wait_timeout'
+            return FollowerOutput(self.last_target, self._make_state_dict())
+        return self._keep_waiting_without_room()
 
     def _is_currently_stopped(self) -> bool:
         """新鮮な車輪オドメトリの低速状態が観測窓全体に続いているかを判定する。"""
@@ -1488,11 +1517,10 @@ class FollowerCore(RecoveryBehavior):
         else:
             self._note_no_space()
             self.last_stagnation_reason = 'no_space'
-            if self.avoid_attempt_count:
-                self._obstacle_retry_after_avoidance = True
-                self._obstacle_retry_since = time.time()
-                self.obstacle_wait_until = self._obstacle_retry_since + self.avoidance_retry_wait_sec
-                self._observe_open_side(waypoint)
+            self._obstacle_retry_after_avoidance = True
+            self._obstacle_retry_since = time.time()
+            self.obstacle_wait_until = self._obstacle_retry_since + self.avoidance_retry_wait_sec
+            self._observe_open_side(waypoint)
         return FollowerOutput(self.last_target, self._make_state_dict())
 
     def _observe_open_side(self, wp):

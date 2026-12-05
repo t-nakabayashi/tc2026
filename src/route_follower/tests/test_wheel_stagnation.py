@@ -35,9 +35,10 @@ def step(core, clock, t, speed=0., angular=0., blocked=True, odom=True):
 
 def test_localization_jitter_cannot_reset_wheel_stop_and_avoidance(clock):
     core = running_core()
-    for n in range(170):
-        assert step(core, clock, n/10).state['status'] == 'RUNNING'
-    result = step(core, clock, 17.)
+    for n in range(220):
+        step(core, clock, n/10)
+        assert not core.avoid_active
+    result = step(core, clock, 22.)
     assert result.state['status'] == 'AVOIDING'
     assert result.state['avoid_count'] == 1
     assert abs(core.last_applied_offset_m) == 1.
@@ -59,7 +60,8 @@ def test_missing_stale_or_invalid_odometry_never_proves_stop(clock, source):
         t = n/10
         speed = float(source) if source in ('nan', 'inf') and t >= 10. else 0.
         step(core, clock, t, speed=speed, odom=source != 'missing' and (source != 'lost' or t < 10.))
-    assert core.status.name == 'RUNNING'
+    assert core.status.name in ('RUNNING', 'WAITING_OBSTACLE')
+    assert not core.avoid_active
     assert core.stagnation_hold_start is None
 
 
@@ -74,7 +76,7 @@ def test_receive_gap_between_ticks_and_motion_sample_reset_entire_stop_window(cl
     assert core.stagnation_hold_start is None
     for n in range(152,181):
         step(core, clock, n/10)
-    assert core.stagnation_hold_start is not None
+    assert core._is_currently_stopped()
     # 最後の受信から0.5秒超の空白があれば、次の受信時に窓全体を数え直す。
     step(core, clock, 18.6)
     assert not core._is_currently_stopped()
@@ -87,9 +89,11 @@ def test_front_clearance_resets_hold_and_requires_sustained_blockage(clock):
         step(core, clock, n/10)
     step(core, clock, 15., blocked=False)
     assert core.stagnation_hold_start is None
-    for n in range(151,301):
-        assert step(core, clock, n/10).state['status'] == 'RUNNING'
-    assert step(core, clock, 30.1).state['status'] == 'AVOIDING'
+    assert core._advice_stop_since is None
+    for n in range(151,351):
+        step(core, clock, n/10)
+        assert not core.avoid_active
+    assert step(core, clock, 35.1).state['status'] == 'AVOIDING'
 
 
 @pytest.mark.parametrize('line_stop,expected', [(True, 'WAITING_STOP'), (False, 'FINISHED')])
@@ -108,7 +112,7 @@ def test_new_route_clears_stop_hold(clock):
     core = running_core()
     for n in range(150):
         step(core, clock, n/10)
-    assert core.stagnation_hold_start is not None
+    assert core._advice_stop_since is not None
     core.update_route(Route(2, [Waypoint('new', Pose(20., 0.), left_open=1.)]))
     step(core, clock, 15.)
     assert core.stagnation_hold_start is None

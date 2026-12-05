@@ -16,8 +16,7 @@ class Scenario:
         monkeypatch.setattr('route_follower.follower_core.time.time', lambda: self.now)
         self.core = FollowerCore(NS(info=lambda *_: None))
         self.core.use_ai_advice = ai
-        # 最終回復を使わない構成で、通常再試行の契約を検証する。
-        self.core.recovery_enabled = False
+        assert not self.core.recovery_enabled
         waypoints = [Waypoint('target', Pose(10., 0.), left_open=2., right_open=2., line_stop=queue)]
         if queue:
             waypoints.append(Waypoint('signal', Pose(20., 0.), signal_stop=True))
@@ -70,7 +69,37 @@ def test_repeated_failed_maneuvers_retry_as_unknown_without_gpt_dependency(monke
         assert not s.core.avoid_active and not s.core.avoid_subgoals
         assert s.core.last_target == Pose(10., 0.)
         assert s.core.take_advice_request() is None
+        assert s.core._recovery_failures == attempt
+        assert not s.core._recovery_required and not s.core._recovery_active
         assert not s.core.submit_advice(AdviceDecision(action='avoid'), context=request.context)
+
+
+def test_no_space_keeps_retrying_until_width_returns_without_final_recovery(monkeypatch):
+    s = Scenario(monkeypatch)
+    s.core.route.waypoints[0].left_open = 0.
+    s.core.route.waypoints[0].right_open = 0.
+    s.core._retry_obstacle('no_space')
+    s.advance(600.)
+    assert s.core.status == FollowerStatus.WAITING_OBSTACLE
+    assert s.core.route_active and s.core.index == 0
+    assert s.core.last_stagnation_reason == 'no_space'
+    assert not s.core.avoid_active and not s.core._recovery_required
+    assert s.core.take_advice_request() is None
+
+    s.core.route.waypoints[0].right_open = .6
+    s.advance(s.core.obstacle_wait_until-s.now+.1)
+    assert s.core.status == FollowerStatus.AVOIDING
+    assert s.core.avoid_active and not s.core._recovery_active
+    assert s.core.avoid_selected_side == 'right'
+    assert s.core.take_advice_request() is None
+
+
+@pytest.mark.parametrize('state', ['IDLE', 'WAITING_STOP', 'FINISHED'])
+def test_default_configuration_rejects_gpt_recovery_test_mode(monkeypatch, state):
+    s = Scenario(monkeypatch)
+    s.core.status = getattr(FollowerStatus, state)
+    assert not s.core.set_gpt_test_mode(True)[0]
+    assert not s.core.gpt_test_mode and not s.core.recovery_enabled
 
 
 @pytest.mark.parametrize('failure', ['no_response', 'failure'])
@@ -218,7 +247,7 @@ def test_retry_rechecks_changed_width_and_stop_boundary(monkeypatch):
     s.advance(20.1)
     assert not s.core.avoid_active and s.core.last_stagnation_reason == 'no_space'
     s.core.route.waypoints[0].right_open = .6
-    s.advance(.1)
+    s.advance(s.core.obstacle_wait_until-s.now+.1)
     assert s.core.avoid_active
     assert s.core.avoid_selected_side == 'right'
     assert s.core.avoid_selected_offset_m <= .6

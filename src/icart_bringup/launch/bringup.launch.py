@@ -33,7 +33,7 @@ def setup(context) -> list:
     hardware = read_yaml(Path(data['hardware_config'])) if not simulation and data.get('hardware_config') else None
     if hardware:
         validate_runtime(hardware)
-    use_ai_advice = context.launch_configurations.get('use_ai_advice', 'true') == 'true'
+    use_ai_advice = context.launch_configurations.get('use_ai_advice', 'false') == 'true'
 
     actions = []
     def node(package: str, executable: str, params: list = None, remaps: list = None) -> Node:
@@ -159,25 +159,20 @@ def setup(context) -> list:
     actions += [RegisterEventHandler(OnProcessExit(target_action=action,
                 on_exit=[EmitEvent(event=Shutdown(reason='共通走行プロセス終了'))]))
                 for action in list(actions) if isinstance(action, ExecuteProcess)]
+    # 回避幅の観測はAIの有無によらず使う。付帯処理の終了では走行全体を止めない。
+    slicer_params = str(Path(get_package_share_directory('lidar_layer_slicer'))
+                        / 'params/default.yaml')
+    cloud_topic = ('/mid360/livox/lidar/points' if simulation
+                   else '/mid360/livox/lidar')
+    actions.append(node('lidar_layer_slicer', 'lidar_layer_slicer',
+                        [slicer_params, {'cloud_message_type':
+                                         'pointcloud2' if simulation else 'custom'}],
+                        [('scan', '/scan'), ('points', cloud_topic), ('livox_lidar', cloud_topic)]))
     if use_ai_advice:
-        # 層スライスと助言は走行の付帯機能であり、終了しても走行を止めない。このため
-        # 「プロセス終了で全体を停止する」登録より後に追加する。
-        # 助言を使わない基準の走行では起動しない。層の観測値は回避幅の上限に効くため、
-        # 助言なしの基準走行では層による追加制約を使わず、bagから観測値を再現する。
-        slicer_params = str(Path(get_package_share_directory('lidar_layer_slicer'))
-                            / 'params/default.yaml')
         advisor_params = str(Path(get_package_share_directory('avoidance_advisor'))
                              / 'params/default.yaml')
-        cloud_topic = ('/mid360/livox/lidar/points' if simulation
-                       else '/mid360/livox/lidar')
-        actions += [
-            node('lidar_layer_slicer', 'lidar_layer_slicer',
-                 [slicer_params, {'cloud_message_type':
-                                  'pointcloud2' if simulation else 'custom'}],
-                 [('scan', '/scan'), ('points', cloud_topic), ('livox_lidar', cloud_topic)]),
-            node('avoidance_advisor', 'avoidance_advisor', [advisor_params],
-                 [('camera/image_raw', '/usb_cam/image_raw')]),
-        ]
+        actions.append(node('avoidance_advisor', 'avoidance_advisor', [advisor_params],
+                            [('camera/image_raw', '/usb_cam/image_raw')]))
 
     if not simulation and context.launch_configurations.get('record_bag', 'true') == 'true':
         # 記録は走行の付帯処理であり、失敗しても走行を止めない。このため上の
@@ -212,6 +207,6 @@ def generate_launch_description() -> LaunchDescription:
                               description='実機走行でrosbagを自動記録する'),
         DeclareLaunchArgument('bag_directory', default_value='',
                               description='bagの保存先。空はsessionと同じ記録内のbags'),
-        DeclareLaunchArgument('use_ai_advice', default_value='true', choices=['true', 'false'],
+        DeclareLaunchArgument('use_ai_advice', default_value='false', choices=['true', 'false'],
                               description='停止時にGPTで障害物を分類する。実機・模擬で共通'),
         OpaqueFunction(function=setup)])

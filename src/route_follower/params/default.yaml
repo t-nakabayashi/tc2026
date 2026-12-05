@@ -13,8 +13,8 @@ route_follower:
     avoid_rejoin_max_waypoints: 5
     avoid_rejoin_max_distance_m: 15.0
 
-    # 通常・通信失敗・無応答は20秒で再評価する。
-    use_ai_advice: true
+    # LiDARで停止確認から初回20秒、以降10秒ごとに回避を再評価する。
+    use_ai_advice: false
     advice_trigger_hold_sec: 0.0
     advice_wait_limit_sec: 10.0
     advice_cooldown_sec: 0.0
@@ -28,7 +28,8 @@ route_follower:
     signal_queue_approach_distance_m: 15.0
     layer_clearance_timeout_sec: 2.0
 
-    recovery_enabled: true
+    # 通常回避を回数上限なく繰り返す。GPTの最終回復へ切り替えない。
+    recovery_enabled: false
     recovery_failure_threshold: 3
     recovery_no_space_sec: 60.0
     # 再試行期限の間隔。期限の最大30秒前から1件を先読みし、回答は期限まで保持する。
