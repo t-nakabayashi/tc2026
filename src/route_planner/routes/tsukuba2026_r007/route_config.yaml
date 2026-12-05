@@ -1,0 +1,4 @@
+blocks:
+- name: tsukuba2026_recorded_full_course
+  segment_id: fixed/waypoints.csv
+  type: fixed

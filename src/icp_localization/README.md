@@ -87,7 +87,7 @@ GUIと`icp_route.launch.py`の初期値は共通である。ルート・地図�
 |small_gicpディレクトリ|`icp_backend_python_path`で指定する既存のPython拡張配置先。実行PythonのABIとの一致が必要|
 |走行設定の保存先|`auto`：ルートの場所に対応した `maps/inagi/runs/日時/session/` または `maps/tsukuba/runs/日時/session/`|
 
-採用経路は[r005](../route_planner/routes/tsukuba2026_r005/README.md)、
+採用経路は[r007](../route_planner/routes/tsukuba2026_r007/README.md)、
 補正前の原本と間引き条件は[つくば2026 間引きルート](../route_planner/routes/tsukuba2026_5m/README.md)を参照する。
 Git管理する分割CSVと、`route_directory`へ渡す採取session付きの単一CSV形式は異なる。
 `maps/`配下の記録ルート・地図はGit管理外のため、cloneだけでは揃わない。
@@ -115,7 +115,7 @@ small_gicpを通常のPython環境に追加する必要はなく、隔離され�
 
 つくば2026の既定地図は `maps/tsukuba2026_active/map/` に置く。
 標準の `current` は2026-11-29のRTK・ICP拘束付き3,587,435点のENU点群で、
-ホテル裏・固定障害物・平行コーン列・信号周辺を補正したr005経路と一組で使用する。
+ホテル裏・固定障害物・平行コーン列・信号周辺を補正したr007経路と一組で使用する。
 同じ地図とホテル裏補正までの経路は `r000` として独立保存する。
 旧地図3,679,002点と旧経路は `previous` として独立保存する。
 [地図と経路の切替・復元](../icart_bringup/README.md#地図と経路の切替復元)で選択する。

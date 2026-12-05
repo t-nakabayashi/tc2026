@@ -157,24 +157,25 @@ GUIの「実機／自律走行」で自己位置「ICPのみ」または「ICP�
 [信号認識README](../traffic_signal_recognizer/README.md)を参照する。
 通常版のICPプリセットは `maps/tsukuba2026_active/route/` と
 `maps/tsukuba2026_active/map/map_manifest.json` を一組で参照する。
-標準の `current` は2026-11-29のRTK・ICP拘束地図と、r005の1,525点の経路である。
+標準の `current` は2026-11-29のRTK・ICP拘束地図と、r007の1,525点の経路である。
 ホテル裏・固定障害物3か所・平行コーン列・信号待機列の通過経路を補正している。
 E06の復路は石柱間を通り、E10の往路は最初の緑コーンの道路方向1.5m手前で車道側へ戻る。
-停止16点の位置・向き、全点の停止・信号・スキップ属性を保持し、信号通過区間には候補で確認した回避幅を設定する。
+位置・向きと停止・信号・スキップ属性はPCのr006経路を使用する。左右の回避幅は各点・各側でr006とPR 15の最大値を採用し、横断禁止区間の幅0を保持する。信号付近の固定区間の回避幅は左右1mを上限とする。
 課題Aは現行の可変グラフとO11・O13の経由設定を使い、通常経路と同じ固定CSVを参照する。
 地図・経路の読み込みと属性はオフライン検査済みで、補正経路の実機走行と離隔は未検証である。
 既存のsmall_gicpライブラリを使い、ICP本体・起動ファイル・GUIを通常の`install`へ
-ビルドして利用する。r005の経路データと変更理由は[採用経路](../route_planner/routes/tsukuba2026_r005/README.md)に保存する。
+ビルドして利用する。r007の経路データと幅の出典は[採用経路](../route_planner/routes/tsukuba2026_r007/README.md)に保存する。
 稼働用の地図・実機設定・記録ログはGit管理外であり、別PCでは対応するセットを一式で配置する。
 同梱分割CSVの正本と間引き条件は[間引きルート](../route_planner/routes/tsukuba2026_5m/README.md)を参照する。
 設定・初期位置・品質診断は[ICP自己位置推定](../icp_localization/README.md)を参照する。
 
 ### 地図と経路の切替・復元
 
-`maps/tsukuba2026_sets/20261129_rtk_icp_r005/`（`current`）、
+`maps/tsukuba2026_sets/20261129_rtk_icp_r007/`（`current`）、
+`maps/tsukuba2026_sets/20261129_rtk_icp_r005/`（`r006`）、
 `maps/tsukuba2026_sets/20261129_rtk_icp/`（`r000`）、`maps/tsukuba2026_sets/previous_icp/`（`previous`）に
 地図・経路・実機設定の独立コピーを保存し、`maps/tsukuba2026_active` は選択中の一組へのリンクとする。
-`r000` はRTK・ICP地図とホテル裏補正までの経路、`previous` は旧ICP地図と旧経路を復元する。
+`r006` は現在の座標と幅調整前の経路、`r000` はRTK・ICP地図とホテル裏補正までの経路、`previous` は旧ICP地図と旧経路を復元する。
 旧原本の `maps/tsukuba2026_base/` と
 `maps/tsukuba2026_registered_5m/` も保持する。切替は次回起動から有効であり、
 起動済みの走行構成や保存済みsessionは書き換えない。
@@ -189,7 +190,7 @@ ros2 run icart_bringup select_tsukuba_map.py r000
 ros2 run icart_bringup select_tsukuba_map.py current
 ```
 
-上から順に、選択中の構成の検査・表示、旧ICP構成の選択、ホテル裏補正までの構成の選択、r005構成の選択である。
+上から順に、選択中の構成の検査・表示、旧ICP構成の選択、ホテル裏補正までの構成の選択、r007構成の選択である。
 ファイルの欠損・ハッシュ・投影・経路参照に異常があれば切替を中止し、現在のリンクを保持する。
 復旧は保存された一式を戻して検査を再実行する。セット内のファイルを直接編集しない。
 GUIとCLIのルート・地図の指定は `tsukuba2026_active` を使う。個別に指定したパスには切替が及ばないため、

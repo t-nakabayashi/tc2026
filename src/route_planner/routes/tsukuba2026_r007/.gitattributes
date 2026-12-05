@@ -1,0 +1,3 @@
+# Preserve the exact bytes referenced by snapshot.json across checkouts.
+* -text
+*.csv whitespace=cr-at-eol

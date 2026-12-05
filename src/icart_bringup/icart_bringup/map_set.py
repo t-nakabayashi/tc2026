@@ -11,7 +11,8 @@ from icp_localization.registration import load_manifest, sha256
 from .recorded_route import inspect_recorded_route
 
 
-SETS = {'current': '20261129_rtk_icp_r005',
+SETS = {'current': '20261129_rtk_icp_r007',
+        'r006': '20261129_rtk_icp_r005',
         'r000': '20261129_rtk_icp',
         'previous': 'previous_icp'}
 ACTIVE = 'tsukuba2026_active'
@@ -73,7 +74,7 @@ def map_set_status(maps_root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('selection', choices=['status', *SETS],
-                        help='current: RTK+ICP地図とr005経路 / r000: ホテル裏補正までの経路 / previous: 旧地図と旧経路 / status: 検査と表示')
+                        help='current: RTK+ICP地図とr007経路 / r006: 現行座標の幅調整前経路 / r000: ホテル裏補正までの経路 / previous: 旧地図と旧経路 / status: 検査と表示')
     parser.add_argument('--maps-root', type=Path, default=Path('/home/nkb/colcon_ws/maps'))
     args = parser.parse_args()
     try:

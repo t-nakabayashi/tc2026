@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "revision": "r007",
+  "status": "active_local_route_snapshot_not_field_verified",
+  "selected_set": "maps/tsukuba2026_sets/20261129_rtk_icp_r007",
+  "map_points_sha256": "acf9ddb276ab0e76d394909e905535633ddd1feeff58bac22f86c16ebc0b6eaf",
+  "map_anchors_sha256": "34d85ef33ef28e41ea422419076c67fe441c442c05d4eff4ccc8a7f5d7839f12",
+  "route_files_sha256": {
+    "fixed/part1.csv": "56f580e2d2223d7ae9bc5a91f7f8251ca3527253a344abd7395f2d1ce618ba62",
+    "fixed/part2.csv": "bd87018b1a669792c0f2dc56bfe766d455c0f1ae3cd77d3d8e62b5e3f93f6ef3",
+    "fixed/waypoints.csv": "860e1c15fe74b68356751542ac932a73dac1803c645463e11060e94e5672cd69",
+    "projection.yaml": "dc047691ab8955a3c514414e1f90dc518230111a325b3874e1e7320cd142561b",
+    "route_config.yaml": "215448d735709883518e0744d5487d175a043f06adee57f5187596300041ee0b",
+    "route_config_task_a.yaml": "579aafa87bad95b535ffa1cd05d92aebbbfcc4a5aff0e6509959cfa23c757157",
+    "survey.json": "e1abf04fe8bb488c8aed8a13669311f096bc099d39d4825204ada3f0821eb10e",
+    "variable/edges.csv": "7b070552326dcd7183b403ce9e2c9525d853f9b16c4289b6a9f40389f42e2d83",
+    "variable/nodes.csv": "044e60d9b5962bfd9dca24ca9486b698c21b856250c3e43a07aa4be548a57565",
+    "variable/segments/edge_G_O2.csv": "129b1d8d81962ba6d1b6c8bb777e0361ab7af455f2080ddc5c8553e6ad7d85dd",
+    "variable/segments/edge_O10_O11.csv": "5d0e4c191b257b8232e90c9604cace0fa5a29751d17865d38a9e5f85c421e939",
+    "variable/segments/edge_O10_O12.csv": "e4a85e9700cd5682f2b3fc3fb26bb2cfa28e6e239d19e3fe2b2439f32671c01a",
+    "variable/segments/edge_O11_O13.csv": "72ed64e2351dda33b464542ad66d3f729218b496bf93d4b91a2038d89b4be5c2",
+    "variable/segments/edge_O12_O13.csv": "cab9ca44659e8559fe49c5b09f87ae5eb61fcf48421dddace57d90df592f3188",
+    "variable/segments/edge_O2_O3.csv": "c515f49530357b37ef27b7ff5f4e622fa9a6d329e4ab042b685ae26a46621e76",
+    "variable/segments/edge_O3_O4.csv": "13d2d71e79321cf7cde4b69c3528f057155b6969e43ded3993cf7384b2deab24",
+    "variable/segments/edge_O4_O5.csv": "5b6ee7b75e3566379ba1efe564d2f8ac78f8b122135c08e0f8d53f72c41a26fd",
+    "variable/segments/edge_O4_O8.csv": "55a453d70ee060c8c6d3c3782f2380f6992ab92a45fbb6c74ca0991f9bbe3217",
+    "variable/segments/edge_O8_O10.csv": "d427529ad513bfe42b8013140c9fbb1e4c5464367f4a6f4214cb19bb0b55efca",
+    "variable/segments/edge_O8_O9.csv": "096b75efa0432952af02382492da04abbcdf29411f5bd97ee293bb03dddf41ad",
+    "variable/segments/edge_O9_O11.csv": "0344bff7e2bcb77f244ebd79ec773de05023a2ea1af6c283a3926254b1829b79",
+    "variable/segments/edge_O9_O5.csv": "7280ff7823305031b90fe95ae644842a1e439b9b564b2f07da730b8bc6302ee6"
+  },
+  "normal_waypoints": 1525,
+  "task_a_waypoints": 1587,
+  "selected_set_matches_route_files": true,
+  "width_merge": {
+    "policy": "per_waypoint_per_side_maximum",
+    "geometry_source": "/home/nkb/colcon_ws/maps/tsukuba2026_sets/20261129_rtk_icp_r005/route",
+    "width_source_commit": "1a272cd09f5326c799898c3b342e831063a77c35",
+    "changed_waypoints": 467,
+    "field_verified": false
+  }
+}
