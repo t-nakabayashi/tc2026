@@ -569,31 +569,10 @@ GUIで開始した記録は停止・保存を完了してから自律構成を�
 ### 13.3 記録の構成
 
 `ros2 run robot_console record_bag_with_map` を起動する。内部の rosbag は
-`--all-topics --storage sqlite3 --max-bag-size 1073741824` を使い、除外正規表現
-`^/(Laser_map|sensor_viewer)$` で記録用 relay に置き換える元トピックを除外する。
-通常トピックは開始後に出現するものも探索する。
-
-| 元トピック | bag へ記録するトピック | 記録周期 |
-| --- | --- | --- |
-| `/Laser_map` | `/Laser_map_record` | 10 秒 |
-| `/sensor_viewer` | `/sensor_viewer_record` | 1 秒 |
-
-各周期に受信済みの最新 1 件を記録し、元の時刻・frame_id・点群／画像データを保持する。
-Sensor Viewer は非圧縮画像のまま頻度だけを下げる。**カメラ画像はこの間引きの対象外で
-ある。**
-
-GUI は元の `/sensor_viewer` を購読し、通常の配信頻度で表示する。地図の表示更新・蓄積
-密度、障害物判定と走行用ヒントも通常どおり動作する。
-
-**新しい入力がない周期は古いデータを再配信しない。** 最初の記録用地図は開始約 10 秒後、
-記録用 Sensor Viewer は約 1 秒後のため、それより短い記録には含まれない場合がある。
-relay は記録開始時に起動し、停止時に終了する。
-
-再生側で元トピック名が必要なら次を使う。
-
-```bash
-ros2 bag play <bag> --remap /Laser_map_record:=/Laser_map /sensor_viewer_record:=/sensor_viewer
-```
+`--all-topics --storage sqlite3 --max-bag-size 1073741824 --compression-mode none` を使う。
+`/Laser_map`、`/Laser_map_record`、`/sensor_viewer`、`/sensor_viewer_record`、
+`/cloud_registered`、`/obstacle/layer_view`、`/obstacle/layer_observation` は記録から除外する。
+通常トピックは開始後に出現するものも探索する。GUIは元の `/sensor_viewer` を購読する。
 
 **隠しトピックとサービスは対象外である。** `ROS_DOMAIN_ID` 等は UI の実行環境を
 引き継ぐ。
@@ -601,6 +580,17 @@ ros2 bag play <bag> --remap /Laser_map_record:=/Laser_map /sensor_viewer_record:
 センサ・点群・画像を含むため、実機で必要な受信レートと保存媒体の速度を確認する。
 bag は約 1 GiB ごとの db3 ファイルと `metadata.yaml` で構成される。親フォルダに同名の
 `.log` も残す。
+
+走行を終え、録画の保存が完了してから、ワークスペース直下で以下を実行すると
+SQLite ファイルを Zstandard 形式に変換できる。
+
+```bash
+python3 tools/rosbag2_zstd.py <bag>
+python3 tools/rosbag2_zstd.py --restore <bag>
+```
+
+圧縮版は `ros2 bag play` で再生できる。再生で展開した SQLite ファイルは同じディレクトリに残り、
+圧縮コマンドを再実行すると除去できる。SQLite を直接読む解析ツールでは、先に `--restore` を使う。
 
 ### 13.4 停止と保存完了の判定
 
@@ -678,7 +668,7 @@ PR #11の33区間・カメラ画像・URGによる幅推定は保存ツールと
 | Event カード（6.7 節） | 表示対象と優先順位 |
 | GNSS・基地局（9 章） | 不正 JSON、未受信、期限切れ、機密フィールドの除外、Qt / HTML 表示 |
 | ROSBAG 保存（13 章） | 二重開始、別 UI との競合、空き容量不足、起動失敗、停止・保存状態 |
-| 記録用 relay | 地図の 10 秒周期、Sensor Viewer の 1 秒周期、画像データと元時刻の保持、元画像の高頻度配信、入力停止後の重複抑止 |
+| 記録トピック | 除外設定に一致するトピックの除外、`/cloud_registered_body` と通常トピックの記録 |
 | 画面配置 | 8タブ、1024×768以上での主要走行ボタン、詳細診断切替中の操作可視性 |
 | 近傍再開・ICP開始 | 世代とIDLEの確認、サービス拒否、診断途絶時に要求を送らず予約しないこと |
 | 記録・解析 | sessionの対応、地図・経路のハッシュ検査、解析中止、稼働中構成への設定反映拒否 |

@@ -2,7 +2,6 @@
 
 import signal
 import subprocess
-from types import SimpleNamespace
 
 import pytest
 
@@ -61,23 +60,20 @@ def test_exit_between_poll_and_signal_is_reaped(monkeypatch):
     assert process.waits == [None]
 
 
-def test_forced_stop_reports_failure_and_still_destroys_relay(monkeypatch):
+def test_forced_stop_reports_failure(monkeypatch):
     process = RecordingProcess(timeouts=2)
-    cleanup = []
     sent = []
     monkeypatch.setattr('sys.argv', ['record_bag_with_map', '--output', '/unused/synthetic'])
-    monkeypatch.setattr(map_bag_record.rclpy, 'init', lambda **kwargs: None)
-    monkeypatch.setattr(map_bag_record.rclpy, 'ok', lambda: True)
-    monkeypatch.setattr(map_bag_record.rclpy, 'shutdown', lambda: cleanup.append('shutdown'))
-    def interrupted(*args, **kwargs):
-        raise KeyboardInterrupt
-    monkeypatch.setattr(map_bag_record.rclpy, 'spin_once', interrupted)
-    monkeypatch.setattr(map_bag_record, 'MapRecordRelay', lambda: SimpleNamespace(
-        destroy_node=lambda: cleanup.append('destroy')))
+
+    def interrupted_wait(timeout=None):
+        if timeout is None and not sent:
+            raise KeyboardInterrupt
+        return RecordingProcess.wait(process, timeout)
+
+    monkeypatch.setattr(process, 'wait', interrupted_wait)
     monkeypatch.setattr(map_bag_record.subprocess, 'Popen', lambda *args, **kwargs: process)
     monkeypatch.setattr(map_bag_record.os, 'killpg', lambda pid, sig: sent.append(sig))
     with pytest.raises(SystemExit) as raised:
         map_bag_record.main()
     assert raised.value.code == 1
     assert sent == [signal.SIGINT, signal.SIGTERM, signal.SIGKILL]
-    assert cleanup == ['destroy', 'shutdown']

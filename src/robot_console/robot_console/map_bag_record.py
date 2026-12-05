@@ -1,59 +1,27 @@
-"""Record map snapshots every 10 s and sensor-viewer images every 1 s."""
+"""Record a ROS bag with the shared topic exclusions."""
+
 import argparse
-import math
 import os
 import signal
 import subprocess
 
-import rclpy
-from rclpy.executors import ExternalShutdownException
-from rclpy.node import Node
-from rclpy.qos import QoSProfile, ReliabilityPolicy
-from sensor_msgs.msg import Image, PointCloud2
 
-
-class MapRecordRelay(Node):
-    def __init__(self, period_s=10.0, viewer_period_s=1.0):
-        if not math.isfinite(period_s) or period_s <= 0:
-            raise ValueError('Map recording period must be positive and finite')
-        if not math.isfinite(viewer_period_s) or viewer_period_s <= 0:
-            raise ValueError('Viewer recording period must be positive and finite')
-        super().__init__('map_record_relay')
-        self._latest = None
-        self._publisher = self.create_publisher(PointCloud2, '/Laser_map_record', 1)
-        self._subscription = self.create_subscription(
-            PointCloud2, '/Laser_map', self._receive,
-            QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT))
-        self._timer = self.create_timer(period_s, self._publish_latest)
-        self._viewer_latest = None
-        self._viewer_publisher = self.create_publisher(Image, '/sensor_viewer_record', 1)
-        self._viewer_subscription = self.create_subscription(
-            Image, '/sensor_viewer', self._receive_viewer,
-            QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT))
-        self._viewer_timer = self.create_timer(viewer_period_s, self._publish_viewer)
-
-    def _receive(self, message):
-        # Keep one full snapshot; preserve the source frame, timestamp and data.
-        self._latest = message
-
-    def _publish_latest(self):
-        if self._latest is not None:
-            self._publisher.publish(self._latest)
-            self._latest = None  # Do not repeat stale maps if the source stops.
-
-    def _receive_viewer(self, message):
-        self._viewer_latest = message
-
-    def _publish_viewer(self):
-        if self._viewer_latest is not None:
-            # Preserve original image/header; the live GUI keeps its full-rate topic.
-            self._viewer_publisher.publish(self._viewer_latest)
-            self._viewer_latest = None
+EXCLUDED_TOPICS = (
+    'Laser_map',
+    'Laser_map_record',
+    'sensor_viewer',
+    'sensor_viewer_record',
+    'cloud_registered',
+    'obstacle/layer_view',
+    'obstacle/layer_observation',
+)
 
 
 def record_command(output, max_bag_size):
     return ['ros2', 'bag', 'record', '--all-topics', '--storage', 'sqlite3',
-            '--exclude-regex', '^/(Laser_map|sensor_viewer)$', '--output', output,
+            '--compression-mode', 'none',
+            '--exclude-regex', '^/(' + '|'.join(EXCLUDED_TOPICS) + ')$',
+            '--output', output,
             '--max-bag-size', str(max_bag_size), '--disable-keyboard-controls']
 
 
@@ -77,37 +45,32 @@ def _finish_recording(process):
     return True
 
 
+def _interrupt(_signum, _frame):
+    raise KeyboardInterrupt
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', required=True)
     parser.add_argument('--max-bag-size', type=int, default=1024**3)
     args = parser.parse_args()
-    rclpy.init(args=[])
-    node = None
+    previous_term = signal.signal(signal.SIGTERM, _interrupt)
     process = None
     result = 0
     try:
-        node = MapRecordRelay()
-        # Forward one stop signal to the recorder group; avoid duplicate SIGINT.
         process = subprocess.Popen(record_command(args.output, args.max_bag_size),
                                    stdin=subprocess.DEVNULL, start_new_session=True)
-        while rclpy.ok() and process.poll() is None:
-            rclpy.spin_once(node, timeout_sec=.2)
-        if process.poll() is not None:
-            result = process.returncode
-    except (KeyboardInterrupt, ExternalShutdownException):
+        process.wait()
+    except KeyboardInterrupt:
         pass
-    except Exception:
-        result = 1
-        raise
     finally:
-        if process is not None:
-            if _finish_recording(process):
-                result = 1
-            if process.returncode:
-                result = 1
-        if node is not None:
-            node.destroy_node()
-        if rclpy.ok():
-            rclpy.shutdown()
+        previous_int = signal.signal(signal.SIGINT, signal.SIG_IGN)
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        try:
+            if process is not None:
+                forced = _finish_recording(process)
+                result = 1 if forced or process.returncode else 0
+        finally:
+            signal.signal(signal.SIGINT, previous_int)
+            signal.signal(signal.SIGTERM, previous_term)
     raise SystemExit(result)

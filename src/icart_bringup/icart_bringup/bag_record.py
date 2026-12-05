@@ -54,8 +54,7 @@ def build_output_name(now: Optional[datetime] = None,
 def record_command(output: Path, max_bag_size: int = DEFAULT_MAX_BAG_SIZE) -> List[str]:
     """記録プロセスの起動コマンドを返す。
 
-    `ros2 bag record` を直接呼ばず robot_console の記録を使う。累積地図と Sensor Viewer を
-    間引く中継を同じ条件で通し、GUI 記録と bag の内容を揃えるためである。
+    robot_console の記録を使い、GUI と記録対象のトピックを揃える。
     """
     return ['ros2', 'run', 'robot_console', 'record_bag_with_map',
             '--output', str(output), '--max-bag-size', str(int(max_bag_size))]

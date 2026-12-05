@@ -128,7 +128,7 @@ def test_output_name_matches_the_console_naming() -> None:
 def test_record_command_uses_the_console_recorder(tmp_path: Path) -> None:
     """記録は robot_console の record_bag_with_map 経由で行う.
 
-    `ros2 bag record` を直接呼ぶと、累積地図と Sensor Viewer の間引きが掛からず、
+    `ros2 bag record` を直接呼ぶと、共通のトピック除外設定が適用されず、
     GUI 記録と bag の内容が変わる。
     """
     command = bag_record.record_command(tmp_path / 'bag_x', 123)
